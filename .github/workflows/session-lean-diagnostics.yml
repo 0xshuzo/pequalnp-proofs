@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - module: L_meta_53028
-            head: 9a28c505e4f6afcef053c5fec7c3385a23ba249e
+            head: 1b367f8f24b8dd4946924a467aac75d16909d23b
             base: 74222eaabb52c78f903cdaacc6b404b83c7db348
     env:
       PROOF_HEAD: ${{ matrix.head }}
