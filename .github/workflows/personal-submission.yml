@@ -1464,7 +1464,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-cdcb121188b1', 'pnp/verify-lemmas-ce546cd1b97a', 'pnp/verify-lemmas-ce5daa8101bb', 'pnp/verify-lemmas-ce62da4f3778', 'pnp/verify-lemmas-ce8257496c82', 'pnp/verify-lemmas-ce894459cfae', 'pnp/verify-lemmas-ce97f1bd6786']}
+          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-cdcb121188b1', 'pnp/verify-lemmas-ce546cd1b97a', 'pnp/verify-lemmas-ce5daa8101bb', 'pnp/verify-lemmas-ce894459cfae', 'pnp/verify-lemmas-ce97f1bd6786', 'pnp/verify-lemmas-cea61a8e2d0f', 'pnp/verify-lemmas-ceb859c2e8c5', 'pnp/verify-lemmas-cebd210c5cf8', 'pnp/verify-lemmas-ced5911f55cf', 'pnp/verify-lemmas-cee404285205', 'pnp/verify-lemmas-cef142cce12c', 'pnp/verify-lemmas-cf082c34c130', 'pnp/verify-lemmas-cf0be1b34e9c', 'pnp/verify-lemmas-cf1e4ccb538b', 'pnp/verify-lemmas-cf2bf885ce42', 'pnp/verify-lemmas-cf341f965a98', 'pnp/verify-lemmas-cf3c9dbd1bc1', 'pnp/verify-lemmas-cf46e39ab31b', 'pnp/verify-lemmas-cf4d09dbc059', 'pnp/verify-lemmas-cf5a125ef560']}
           
           if __name__ == '__main__':
               main()
