@@ -1,0 +1,477 @@
+import PEqualNP.Defs
+
+namespace PEqualNP.Outside.L_clb_161
+
+section Live
+
+variable {α : Type} [DecidableEq α]
+
+def build (ops : α → α → Finset α) (goal : Finset α) : ℕ → Finset α → Prop
+  | 0, available => goal ⊆ available
+  | k + 1, available => build ops goal k available ∨
+    ∃ a ∈ available, ∃ b ∈ available, a ≠ b ∧
+      ∃ z ∈ ops a b, build ops goal k (insert z available)
+
+def live (ops : α → α → Finset α) (goal : Finset α) : ℕ → Finset α → Prop
+  | 0, s => s = goal
+  | k + 1, s => live ops goal k s ∨
+    ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ ∃ z ∈ ops a b, z ∉ s ∧
+      ∃ rest : Finset α, s = insert a (insert b rest) ∧ live ops goal k (insert z rest)
+
+theorem compress {ops : α → α → Finset α} {goal : Finset α} {k : ℕ} {available : Finset α}
+    (h : build ops goal k available) : ∃ s ⊆ available, live ops goal k s := by
+  induction k generalizing available with
+  | zero =>
+    exact ⟨goal, h, rfl⟩
+  | succ k ih =>
+    rcases h with skip | ⟨a, ha, b, hb, hab, z, hz, tail⟩
+    · obtain ⟨s, hs, hrun⟩ := ih skip
+      exact ⟨s, hs, Or.inl hrun⟩
+    · obtain ⟨t, ht, hrun⟩ := ih tail
+      by_cases sub : t ⊆ available
+      · exact ⟨t, sub, Or.inl hrun⟩
+      · have hzmem : z ∈ t := by
+          by_contra hn
+          apply sub
+          intro u hu
+          rcases Finset.mem_insert.mp (ht hu) with rfl | ok
+          · exact False.elim (hn hu)
+          · exact ok
+        have hzout : z ∉ available := by
+          intro hh
+          exact sub ((Finset.insert_eq_of_mem hh) ▸ ht)
+        let rest := t.erase z
+        have hrest : rest ⊆ available := by
+          intro u hu
+          have hu' := Finset.mem_erase.mp hu
+          exact (Finset.mem_insert.mp (ht hu'.2)).resolve_left hu'.1
+        let s := insert a (insert b rest)
+        have hs : s ⊆ available := Finset.insert_subset ha (Finset.insert_subset hb hrest)
+        refine ⟨s, hs, Or.inr ⟨a, by simp [s], b, by simp [s], hab, z, hz,
+          fun h => hzout (hs h), rest, rfl, ?_⟩⟩
+        simpa [rest, Finset.insert_erase hzmem] using hrun
+
+theorem live_card {ops : α → α → Finset α} {goal : Finset α} {k : ℕ} {s : Finset α}
+    (h : live ops goal k s) : s.card ≤ k + goal.card := by
+  induction k generalizing s with
+  | zero => change s = goal at h; simp [h]
+  | succ k ih =>
+    rcases h with skip | ⟨a, ha, b, hb, hab, z, hz, hout, rest, rfl, tail⟩
+    · exact (ih skip).trans (by omega)
+    · have hzrest : z ∉ rest := fun hm => hout (by simp [hm])
+      have htail := ih tail
+      rw [Finset.card_insert_of_notMem hzrest] at htail
+      have h₁ := Finset.card_insert_le a (insert b rest)
+      have h₂ := Finset.card_insert_le b rest
+      omega
+
+theorem live_separates {ops : α → α → Finset α} {goal : Finset α} (D : α → Prop)
+    (hd : ∃ w ∈ goal, D w) (hops : ∀ a b, ∀ z ∈ ops a b, D z → D a ∨ D b)
+    {k : ℕ} {s : Finset α} (h : live ops goal k s) : ∃ w ∈ s, D w := by
+  induction k generalizing s with
+  | zero => change s = goal at h; simpa only [h] using hd
+  | succ k ih =>
+    rcases h with skip | ⟨a, ha, b, hb, hab, z, hz, hout, rest, rfl, tail⟩
+    · exact ih skip
+    · obtain ⟨w, hw, hD⟩ := ih tail
+      rcases Finset.mem_insert.mp hw with rfl | hw
+      · rcases hops a b w hz hD with h | h
+        · exact ⟨a, ha, h⟩
+        · exact ⟨b, hb, h⟩
+      · exact ⟨w, by simp [hw], hD⟩
+
+theorem first_live {ops : α → α → Finset α} {goal : Finset α} {k : ℕ} {s : Finset α}
+    (h : live ops goal (k + 1) s) :
+    s = goal ∨
+    ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ ∃ z ∈ ops a b, z ∉ s ∧
+      ∃ rest : Finset α, s = insert a (insert b rest) ∧ live ops goal k (insert z rest) := by
+  induction k with
+  | zero => exact h
+  | succ k ih =>
+    rcases h with skip | step
+    · rcases ih skip with done | ⟨a, ha, b, hb, hab, z, hz, hn, r, hs, tail⟩
+      · exact .inl done
+      · exact .inr ⟨a, ha, b, hb, hab, z, hz, hn, r, hs, Or.inl tail⟩
+    · exact .inr step
+
+end Live
+
+
+abbrev W := BitVec 16
+def ops (x y : W) : List W := [x &&& y, x ||| y]
+
+abbrev basicOps (a b : W) : Finset W := (ops a b).toFinset
+
+open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity
+
+private def possible (w : List W) (z : W) : Bool :=
+  z == 0 || z == BitVec.allOnes 16 || w.any (fun u => z == u ||
+    w.any (fun v => z == (u &&& v) || z == (u ||| v)))
+
+private def bit (k : Fin 16) (z : W) : Bool := z[k.val]
+
+private theorem read_bit (w : List W) (i : ℕ) (k : Fin 16) :
+    (w.map (bit k)).getD i false = bit k (w.getD i 0) := by
+  by_cases h : i < w.length
+  · simp [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem h]
+  · simp [List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_eq_none (Nat.le_of_not_gt h), bit]
+
+private theorem read_wire (w : List W) (i : ℕ) : w.getD i 0 = 0 ∨ w.getD i 0 ∈ w := by
+  by_cases h : i < w.length
+  · exact Or.inr (by simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h])
+  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_gt h)]
+
+private theorem atom {ws : List W} {x : W} (hx : x = 0 ∨ x ∈ ws) : possible ws x := by
+  rcases hx with rfl | hx
+  · simp [possible]
+  · simp only [possible, Bool.or_eq_true, beq_iff_eq, List.any_eq_true]
+    exact .inr ⟨x, hx, .inl rfl⟩
+
+private theorem pair {ws : List W} {x y : W} (hx : x = 0 ∨ x ∈ ws) (hy : y = 0 ∨ y ∈ ws) :
+    possible ws (x &&& y) ∧ possible ws (x ||| y) := by
+  rcases hx with rfl | hx
+  · simpa [possible] using atom hy
+  rcases hy with rfl | hy
+  · simpa [possible] using atom (.inr hx)
+  · simp only [possible, Bool.or_eq_true, beq_iff_eq, List.any_eq_true]
+    constructor
+    · exact .inr ⟨x, hx, .inr ⟨y, hy, .inl rfl⟩⟩
+    · exact .inr ⟨x, hx, .inr ⟨y, hy, .inr rfl⟩⟩
+
+private def step (w : List Bool) (g : Gate) : List Bool :=
+  w ++ [g.op.eval (g.inputs.map fun i => w.getD i false)]
+
+private def legal (g : Gate) : Prop :=
+  g.op ∈ ({GateOp.and, GateOp.or} : Set GateOp) ∧ g.inputs.length ≤ 2
+
+set_option maxRecDepth 2000 in
+private theorem gate_table (w ws : List W) (hw : w ⊆ ws) (g : Gate) (hg : legal g) :
+    ∃ z, possible ws z ∧ ∀ k, step (w.map (bit k)) g = (w ++ [z]).map (bit k) := by
+  have mem (i : ℕ) : w.getD i 0 = 0 ∨ w.getD i 0 ∈ ws :=
+    (read_wire w i).imp_right (fun h => hw h)
+  obtain ⟨op, args⟩ := g
+  obtain ⟨hop, hlen⟩ := hg
+  change op = .and ∨ op = .or at hop
+  change args.length ≤ 2 at hlen
+  cases args with
+  | nil =>
+    rcases hop with rfl | rfl
+    · exact ⟨BitVec.allOnes 16, by simp [possible], by simp [step, GateOp.eval, bit]; decide⟩
+    · exact ⟨0, by simp [possible], by simp [step, GateOp.eval, bit]⟩
+  | cons i tail =>
+    cases tail with
+    | nil =>
+      rcases hop with rfl | rfl
+      · exact ⟨_, atom (mem i),
+          by simp only [step, List.map_cons, List.map_nil, read_bit]; simp [GateOp.eval]⟩
+      · exact ⟨_, atom (mem i),
+          by simp only [step, List.map_cons, List.map_nil, read_bit]; simp [GateOp.eval]⟩
+    | cons j tail =>
+      cases tail with
+      | cons => simp at hlen
+      | nil =>
+        rcases hop with rfl | rfl
+        · exact ⟨_, (pair (mem i) (mem j)).1,
+            by simp only [step, List.map_cons, List.map_nil, read_bit]; simp [GateOp.eval, bit]⟩
+        · exact ⟨_, (pair (mem i) (mem j)).2,
+            by simp only [step, List.map_cons, List.map_nil, read_bit]; simp [GateOp.eval, bit]⟩
+
+def represents (available : Finset W) (w : List W) : Prop :=
+  ∀ u ∈ w, u = 0 ∨ u = BitVec.allOnes 16 ∨ u ∈ available
+
+theorem classify {available : Finset W} {ws : List W} (hw : represents available ws)
+    {z : W} (hz : possible ws z) :
+    z = 0 ∨ z = BitVec.allOnes 16 ∨ z ∈ available ∨
+      ∃ a ∈ available, ∃ b ∈ available, a ≠ b ∧ z ∈ basicOps a b := by
+  have lift {t : W} (h : t = 0 ∨ t = BitVec.allOnes 16 ∨ t ∈ available) :
+      t = 0 ∨ t = BitVec.allOnes 16 ∨ t ∈ available ∨
+        ∃ a ∈ available, ∃ b ∈ available, a ≠ b ∧ t ∈ basicOps a b :=
+    h.imp_right (Or.imp_right Or.inl)
+  simp only [possible, Bool.or_eq_true, beq_iff_eq, List.any_eq_true] at hz
+  rcases hz with ((h | h) | ⟨x, hx, h | ⟨y, hy, h | h⟩⟩)
+  · exact .inl h
+  · exact .inr (.inl h)
+  · subst z; exact lift (hw _ hx)
+  · subst z
+    rcases hw _ hx with rfl | rfl | hu
+    · left; simp
+    · rw [BitVec.allOnes_and]; exact lift (hw _ hy)
+    rcases hw _ hy with rfl | rfl | hv
+    · left; simp
+    · rw [BitVec.and_allOnes]; exact .inr (.inr (.inl hu))
+    by_cases h : x = y
+    · subst h; rw [BitVec.and_self]; exact .inr (.inr (.inl hu))
+    · exact .inr (.inr (.inr ⟨x, hu, y, hv, h, by simp [basicOps, ops]⟩))
+  · subst z
+    rcases hw _ hx with rfl | rfl | hu
+    · rw [show (0 : W) ||| y = y by ext i hi; simp]; exact lift (hw _ hy)
+    · right; left; exact BitVec.allOnes_or
+    rcases hw _ hy with rfl | rfl | hv
+    · rw [show x ||| (0 : W) = x by ext i hi; simp]; exact .inr (.inr (.inl hu))
+    · right; left; exact BitVec.or_allOnes
+    by_cases h : x = y
+    · subst h; rw [BitVec.or_self]; exact .inr (.inr (.inl hu))
+    · exact .inr (.inr (.inr ⟨x, hu, y, hv, h, by simp [basicOps, ops]⟩))
+
+
+def goals : Finset W := {855, 64680}
+def inputs : List W := [15,240,3840,61440,4369,8738,17476,34952]
+def samp (k : Fin 16) : Fin 4 × Fin 4 := (⟨k.val / 4, by omega⟩,⟨k.val % 4, by omega⟩)
+def A (u v : Fin 4) := (855 : ℕ).testBit (4 * u.val + v.val)
+theorem input_rows : ∀ k : Fin 16,
+  inputs.map (bit k) = PEqualNP.Represents.oneEach (samp k).1 (samp k).2 := by decide +kernel
+theorem goal_rows : ∀ k : Fin 16, bit k 855 = A (samp k).1 (samp k).2 ∧
+    bit k 64680 = !(A (samp k).1 (samp k).2) := by decide +kernel
+
+private theorem finish (w : List W) (av : Finset W) (hw : represents av w) (out : ℕ)
+    (z : W) (hz : z ≠ 0) (hz' : z ≠ BitVec.allOnes 16)
+    (he : ∀ k, (w.map (bit k)).getD out false = bit k z) : z ∈ av := by
+  have hval : w.getD out 0 = z := by
+    apply BitVec.eq_of_getElem_eq
+    intro i hi
+    simpa only [read_bit, bit] using he ⟨i, hi⟩
+  have hr := read_wire w out
+  rw [hval] at hr
+  rcases hr with h | hm
+  · exact False.elim (hz h)
+  · exact ((hw z hm).resolve_left hz).resolve_left hz'
+
+private theorem compile (gs : List Gate) (out : W → ℕ) (hg : ∀ g ∈ gs, legal g)
+    (w : List W) (av : Finset W) (hw : represents av w)
+    (he : ∀ z ∈ goals, ∀ k, (gs.foldl step (w.map (bit k))).getD (out z) false = bit k z) :
+    build basicOps goals gs.length av := by
+  induction gs generalizing w av with
+  | nil =>
+    intro z hz
+    exact finish w av hw (out z) z (fun eq => (by decide : (0 : W) ∉ goals) (eq ▸ hz))
+      (fun eq => (by decide : BitVec.allOnes 16 ∉ goals) (eq ▸ hz)) (he z hz)
+  | cons g gs ih =>
+    obtain ⟨z, hz, hstep⟩ := gate_table w w (fun _ h => h) g (hg g (by simp))
+    have fn := ih (fun g' h => hg g' (by simp [h])) (w ++ [z])
+    have he' : ∀ t ∈ goals, ∀ k, (gs.foldl step ((w ++ [z]).map (bit k))).getD (out t) false = bit k t := by
+      intro t ht k; simpa only [List.foldl_cons, hstep] using he t ht k
+    have appendOK (h : z = 0 ∨ z = BitVec.allOnes 16 ∨ z ∈ av) : represents av (w ++ [z]) := by
+      intro u hu
+      rcases List.mem_append.mp hu with old | fresh
+      · exact hw _ old
+      · have eq : u = z := List.mem_singleton.mp fresh
+        exact eq ▸ h
+    rcases classify hw hz with h | h | h | ⟨a, ha, b, hb, hab, hop⟩
+    · exact Or.inl (fn av (appendOK (.inl h)) he')
+    · exact Or.inl (fn av (appendOK (.inr (.inl h))) he')
+    · exact Or.inl (fn av (appendOK (.inr (.inr h))) he')
+    · refine Or.inr ⟨a, ha, b, hb, hab, z, hop, fn (insert z av) ?_ he'⟩
+      intro u hu
+      rcases List.mem_append.mp hu with hu | hu
+      · exact (hw _ hu).imp_right (Or.imp_right (Finset.mem_insert_of_mem ·))
+      · simp_all
+
+
+theorem joint_live (C : Circuit) (j : ℕ) (hg : Monotone2 C)
+    (hr : PEqualNP.Represents.Represents A C)
+    (hc : PEqualNP.Represents.Represents (fun u v => !(A u v)) {C with output := j}) :
+    ∃ s ⊆ inputs.toFinset, live basicOps goals C.gates.length s := by
+  apply compress
+  apply compile C.gates (fun t => if t = 855 then C.output else j) hg inputs _
+  · exact fun _ hu => .inr (.inr (List.mem_toFinset.mpr hu))
+  · intro z hz k
+    simp only [goals, Finset.mem_insert, Finset.mem_singleton] at hz
+    rcases hz with rfl | rfl
+    · rw [if_pos rfl, input_rows k, (goal_rows k).1]
+      exact hr (samp k).1 (samp k).2
+    · rw [if_neg (by decide), input_rows k, (goal_rows k).2]
+      exact hc (samp k).1 (samp k).2
+
+def singles {α : Type} : List α → List (α × List α)
+  | [] => []
+  | a :: rest => (a, rest) :: (singles rest).map (fun (b, bs) => (b, a :: bs))
+
+def pairs {α : Type} : List α → List (α × α × List α)
+  | [] => []
+  | a :: rest => (singles rest).map (fun (b, bs) => (a, b, bs)) ++
+      (pairs rest).map (fun (b, c, bs) => (b, c, a :: bs))
+
+theorem pick_one {α : Type} {a : α} {ws : List α} (h : a ∈ ws) :
+    ∃ rest, (a, rest) ∈ singles ws ∧ ws.Perm (a :: rest) := by
+  induction ws with
+  | nil => simp at h
+  | cons x xs ih =>
+    rcases List.mem_cons.mp h with e | h
+    · subst x; exact ⟨xs, by simp [singles], .refl _⟩
+    · obtain ⟨rest, hm, hp⟩ := ih h
+      refine ⟨x :: rest, List.mem_cons_of_mem _ (List.mem_map.mpr ⟨(a, rest), hm, rfl⟩), ?_⟩
+      exact (hp.cons x).trans (.swap _ _ _)
+
+theorem pick_two {α : Type} {a b : α} {ws : List α} (ha : a ∈ ws) (hb : b ∈ ws) (hne : a ≠ b) :
+    ∃ rest, ((a, b, rest) ∈ pairs ws ∨ (b, a, rest) ∈ pairs ws) ∧
+      ws.Perm (a :: b :: rest) := by
+  induction ws with
+  | nil => simp at ha
+  | cons x xs ih =>
+    rcases List.mem_cons.mp ha with h | ha
+    · subst x
+      obtain ⟨r, hm, hp⟩ := pick_one ((List.mem_cons.mp hb).resolve_left (Ne.symm hne))
+      exact ⟨r, .inl (List.mem_append_left _ (List.mem_map.mpr ⟨(b, r), hm, rfl⟩)), hp.cons a⟩
+    · rcases List.mem_cons.mp hb with h | hb
+      · subst x
+        obtain ⟨r, hm, hp⟩ := pick_one (ws := xs) (a := a) (by assumption)
+        exact ⟨r, .inr (List.mem_append_left _ (List.mem_map.mpr ⟨(a, r), hm, rfl⟩)),
+          (hp.cons b).trans (.swap _ _ _)⟩
+      · obtain ⟨r, hm, hp⟩ := ih ha hb
+        refine ⟨x :: r, ?_,
+          (hp.cons x).trans ((List.Perm.swap _ _ _).trans ((List.Perm.swap _ _ _).cons a))⟩
+        rcases hm with hm | hm
+        · exact .inl (List.mem_append_right _ (List.mem_map.mpr ⟨(a, b, r), hm, rfl⟩))
+        · exact .inr (List.mem_append_right _ (List.mem_map.mpr ⟨(b, a, r), hm, rfl⟩))
+
+theorem ops_swap (a b : W) : basicOps a b = basicOps b a := by
+  ext z
+  simp [basicOps, ops, BitVec.and_comm, BitVec.or_comm]
+
+def keepChoices (a b : W) (r : List W) : List (List W) := [r, a :: r, b :: r, a :: b :: r]
+
+theorem recover_kept {ws r : List W} {a b : W} {needed : Finset W}
+    (hp : ws.Perm (a :: b :: r)) (hn : ws.Nodup)
+    (hs : ws.toFinset = insert a (insert b needed)) :
+    ∃ kept ∈ keepChoices a b r, kept.Nodup ∧ kept.toFinset = needed := by
+  have habr := hp.nodup_iff.mp hn
+  have hbase : ws.toFinset = insert a (insert b r.toFinset) := by
+    ext v
+    simp [hp.mem_iff]
+  have henne : ∀ v, v ∈ r ↔ v ∈ needed ∧ v ≠ a ∧ v ≠ b := by
+    intro v
+    have he : (v ∈ insert a (insert b r.toFinset)) ↔ v ∈ insert a (insert b needed) := by
+      rw [← hbase, ← hs]
+    simp only [Finset.mem_insert, List.mem_toFinset] at he
+    simp only [List.nodup_cons, List.mem_cons, not_or] at habr
+    grind
+  by_cases ha : a ∈ needed <;> by_cases hb : b ∈ needed
+  · refine ⟨a :: b :: r, by simp [keepChoices], habr, ?_⟩
+    ext v; simp [henne]; grind
+  · refine ⟨a :: r, by simp [keepChoices], ?_, ?_⟩
+    · simp_all [List.nodup_cons]
+    · ext v; simp [henne]; grind
+  · refine ⟨b :: r, by simp [keepChoices], (List.nodup_cons.mp habr).2, ?_⟩
+    ext v; simp [henne]; grind
+  · refine ⟨r, by simp [keepChoices], (List.nodup_cons.mp (List.nodup_cons.mp habr).2).2, ?_⟩
+    ext v; simp [henne]; grind
+
+
+def unitSep (i j : Nat) (w : W) := w.getLsbD i && !(w.getLsbD j)
+theorem unitSep_gate (i j : Nat) (a b z : W) (h : z ∈ basicOps a b)
+    (hd : unitSep i j z = true) : unitSep i j a = true ∨ unitSep i j b = true := by
+  simp only [basicOps, ops, List.mem_toFinset, List.mem_cons, List.not_mem_nil, or_false] at h
+  unfold unitSep at hd ⊢
+  rcases h with rfl | rfl <;> revert hd <;>
+    simp only [BitVec.getLsbD_and, BitVec.getLsbD_or] <;>
+    cases a.getLsbD i <;> cases a.getLsbD j <;>
+    cases b.getLsbD i <;> cases b.getLsbD j <;> simp
+
+def cover (pairs : List (Nat × Nat)) (ws : List W) : Bool :=
+  pairs.all fun ij => ws.any (unitSep ij.1 ij.2)
+
+def validPairs (T : Finset W) (pairs : List (Nat × Nat)) : Prop :=
+  ∀ ij ∈ pairs, ∃ w ∈ T, unitSep ij.1 ij.2 w = true
+
+theorem cover_live {T : Finset W} {pairs : List (Nat × Nat)} (hp : validPairs T pairs)
+    {k : Nat} {ws : List W} (h : live basicOps T k ws.toFinset) : cover pairs ws = true := by
+  apply List.all_eq_true.mpr
+  intro ij hij
+  obtain ⟨w,hw,hd⟩ := live_separates (fun v => unitSep ij.1 ij.2 v = true)
+    (hp ij hij) (unitSep_gate ij.1 ij.2) h
+  exact List.any_eq_true.mpr ⟨w,List.mem_toFinset.mp hw,hd⟩
+
+def finalBank (T ws : List W) : Bool := T.all fun w => ws.contains w
+
+theorem finalBank_true {T ws : List W} (hd : ws.toFinset=T.toFinset) : finalBank T ws=true := by
+  apply List.all_eq_true.mpr
+  intro w hw
+  apply List.contains_iff_mem.mpr
+  exact List.mem_toFinset.mp (hd.symm ▸ List.mem_toFinset.mpr hw)
+
+def stepTest (ws : List W) (next : List W → Bool) :=
+  (pairs ws).any fun (a,b,r) =>
+    (ops a b).any fun z => !(ws.contains z) && (keepChoices a b r).any fun kept => next (z::kept)
+
+theorem stepTest_pos {T : Finset W} {ws : List W} (hn : ws.Nodup) {k : Nat}
+    (h : live basicOps T (k+1) ws.toFinset) (nd : ws.toFinset ≠ T)
+    (next : List W → Bool) (ht : ∀ xs, xs.Nodup → live basicOps T k xs.toFinset → next xs=true) :
+    stepTest ws next=true := by
+  rcases first_live h with done|⟨a,ha,b,hb,hab,z,hz,hout,needed,hs,tail⟩
+  · exact False.elim (nd done)
+  obtain ⟨r,hm,hp⟩ := pick_two (List.mem_toFinset.mp ha) (List.mem_toFinset.mp hb) hab
+  have go {a b : W} (perm : ws.Perm (a::b::r)) (hs : ws.toFinset=insert a (insert b needed))
+      (hz : z∈basicOps a b) : (ops a b).any (fun z => !(ws.contains z) &&
+      (keepChoices a b r).any (fun kept => next (z::kept))) = true := by
+    obtain ⟨kept,hk,hnd,heq⟩ := recover_kept perm hn hs
+    have hneg : z ∉ ws := fun hh => hout (List.mem_toFinset.mpr hh)
+    have hneg' : z ∉ kept := by
+      intro hh; apply hout; rw [hs]
+      exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (heq ▸ List.mem_toFinset.mpr hh))
+    have hst : live basicOps T k (z::kept).toFinset := by simpa only [List.toFinset_cons, heq] using tail
+    apply List.any_eq_true.mpr
+    refine ⟨z,List.mem_toFinset.mp hz,?_⟩
+    apply Bool.and_eq_true_iff.mpr
+    exact ⟨by simpa using hneg,List.any_eq_true.mpr ⟨kept,hk,ht _ (List.nodup_cons.mpr ⟨hneg',hnd⟩) hst⟩⟩
+  apply List.any_eq_true.mpr
+  rcases hm with hh|hh
+  · exact ⟨(a,b,r),hh,go hp hs hz⟩
+  · exact ⟨(b,a,r),hh,go (hp.trans (.swap _ _ _)) (by rw [hs,Finset.insert_comm]) (ops_swap a b ▸ hz)⟩
+
+def search (T : List W) (ps : List (Nat × Nat)) : Nat → List W → Bool
+  | 0, ws => finalBank T ws
+  | k+1, ws => decide (ws.length ≤ k+1+T.length) && cover ps ws && (finalBank T ws || stepTest ws (search T ps k))
+
+theorem search_live (T : List W) (ps : List (Nat × Nat)) (hp : validPairs T.toFinset ps)
+    (k : Nat) (ws : List W) (hn : ws.Nodup) (hl : live basicOps T.toFinset k ws.toFinset) :
+    search T ps k ws=true := by
+  induction k generalizing ws with
+  | zero => exact finalBank_true hl
+  | succ k ih =>
+    have hc := live_card hl
+    rw [List.toFinset_card_of_nodup hn] at hc
+    have hs : T.toFinset.card ≤ T.length := List.toFinset_card_le T
+    have hw : ws.length ≤ k+1+T.length := by omega
+    simp only [search, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true]
+    refine ⟨⟨hw,cover_live hp hl⟩,?_⟩
+    by_cases done : ws.toFinset=T.toFinset
+    · exact Or.inl (finalBank_true done)
+    · exact Or.inr (stepTest_pos hn hl done _ ih)
+
+theorem all_start (T : List W) (ps : List (Nat × Nat)) (hp : validPairs T.toFinset ps)
+    (ins : List W) (hn : ins.Nodup) (k : Nat)
+    (h : ∃ s ⊆ ins.toFinset, live basicOps T.toFinset k s) :
+    ins.sublists.any (search T ps k)=true := by
+  obtain ⟨s,hsub,hl⟩ := h
+  let ws := ins.filter (fun w => decide (w∈s))
+  have he : ws.toFinset=s := by
+    ext v
+    simp only [ws,List.mem_toFinset,List.mem_filter,decide_eq_true_eq]
+    exact ⟨fun h => h.2,fun hv => ⟨List.mem_toFinset.mp (hsub hv),hv⟩⟩
+  apply List.any_eq_true.mpr
+  exact ⟨ws,List.mem_sublists.mpr List.filter_sublist,search_live T ps hp k ws (hn.filter _) (he ▸ hl)⟩
+
+def targets : List W := [855,64680]
+def flags : List (Nat × Nat) :=
+  ((List.range 16).flatMap fun i => (List.range 16).map fun j => (i,j)).filter
+    fun ij => targets.any (unitSep ij.1 ij.2)
+theorem valid_flags : validPairs targets.toFinset flags := by
+  intro ij hij
+  obtain ⟨_, hh⟩ := List.mem_filter.mp hij
+  obtain ⟨z,hz,good⟩ := List.any_eq_true.mp hh
+  exact ⟨z,List.mem_toFinset.mpr hz,good⟩
+theorem lift_live_budget {d n : Nat} {T s : Finset W} (h : live basicOps T d s) (le : d≤n) :
+    live basicOps T n s := by
+  induction le with
+  | refl => exact h
+  | step _ ih => exact Or.inl ih
+theorem force_search {C : Circuit} {j k : Nat} (hm : Monotone2 C) (hs : C.size ≤ k)
+    (hf : PEqualNP.Represents.Represents A C)
+    (hc : PEqualNP.Represents.Represents (fun u v => !(A u v)) {C with output := j}) :
+    inputs.sublists.any (search targets flags k)=true := by
+  obtain ⟨s,hu,hl⟩ := joint_live C j hm hf hc
+  apply all_start targets flags valid_flags inputs (by decide) k
+  exact ⟨s,hu,by simpa [goals,targets] using lift_live_budget hl hs⟩
+
+end PEqualNP.Outside.L_clb_161
