@@ -1,0 +1,194 @@
+import PEqualNP.Defs
+
+namespace PEqualNP.Outside.L_meta_9750.SparseFan
+open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity
+def good (g : Gate) : Prop :=
+  g.op ∈ ({GateOp.and, GateOp.or} : Set GateOp) ∧ g.inputs.length ≤ 2
+def readGate (g : Gate) (w : List Bool) := g.op.eval (g.inputs.map fun i => w.getD i false)
+def stage (w : List Bool) (g : Gate) := w ++ [readGate g w]
+def run (gs : List Gate) (w : List Bool) := gs.foldl stage w
+def below (a b : List Bool) : Prop :=
+  a.length = b.length ∧ ∀ i, a.getD i false = true → b.getD i false = true
+theorem extend {a b : List Bool} {v w : Bool} (h : below a b) (hv : v=true → w=true) :
+    below (a++[v]) (b++[w]) := by
+  refine ⟨by simp [h.1], ?_⟩
+  intro i
+  by_cases lt : i<a.length
+  · have lt' : i<b.length := h.1 ▸ lt
+    simpa [List.getD_eq_getElem?_getD,List.getElem?_append_left lt,
+      List.getElem?_append_left lt'] using h.2 i
+  · by_cases eq : i=a.length
+    · subst i
+      have last (l : List Bool) (x : Bool) : (l++[x]).getD l.length false=x := by
+        simp [List.getD_eq_getElem?_getD]
+      rw [last,h.1,last]
+      exact hv
+    · have lo : (a++[v]).length ≤ i := by simp; omega
+      simp [List.getD_eq_getElem?_getD,List.getElem?_eq_none lo]
+theorem gate_mono {a b : List Bool} {g : Gate} (h : below a b) (hg : good g) :
+    readGate g a=true → readGate g b=true := by
+  have op : g.op=GateOp.and ∨ g.op=GateOp.or := by simpa using hg.1
+  rcases op with ha | ho
+  · simp only [readGate,ha,GateOp.eval,List.all_map,List.all_eq_true,Function.comp_apply,id_eq]
+    intro ht i hi
+    exact h.2 i (ht i hi)
+  · simp only [readGate,ho,GateOp.eval,List.any_map,List.any_eq_true,Function.comp_apply,id_eq]
+    rintro ⟨i,hi,hh⟩
+    exact ⟨i,hi,h.2 i hh⟩
+theorem run_mono {a b : List Bool} (gs : List Gate) (ok : ∀ g ∈ gs, good g)
+    (h : below a b) : below (run gs a) (run gs b) := by
+  induction gs generalizing a b with
+  | nil => exact h
+  | cons g gs ih =>
+    exact ih (fun t ht => ok _ (by simp [ht])) (extend h (gate_mono h (ok _ (by simp))))
+
+
+def finish (post : List Gate) (out : Nat) (w : List Bool) (bit : Bool) :=
+  (run post (w ++ [bit])).getD out false
+
+abbrev Inp := Fin 12 → Bool
+def pairOn (e : Fin 12 × Fin 12) : Inp := fun v => decide (v=e.1 ∨ v=e.2)
+def onEdge (e : Fin 12 × Fin 12) (x : Inp) := x e.1 && x e.2
+def graph (E : List (Fin 12 × Fin 12)) (x : Inp) := E.any (fun e => onEdge e x)
+def increasing (h : Inp → Bool) := ∀ x y, (∀ i, x i=true → y i=true) → h x=true → h y=true
+
+theorem retained (pre : List Gate) (w : List Bool) : ∃ t, run pre w=w++t := by
+  induction pre generalizing w with
+  | nil => exact ⟨[],by simp [run]⟩
+  | cons g gs ih =>
+    obtain ⟨t,ht⟩ := ih (stage w g)
+    exact ⟨[readGate g w]++t,by simpa [run,stage,List.append_assoc] using ht⟩
+
+theorem rawRead (pre : List Gate) (x : Inp) (i : Fin 12) :
+    (run pre (List.ofFn x)).getD i.val false=x i := by
+  obtain ⟨t,ht⟩ := retained pre (List.ofFn x)
+  rw [ht]
+  have lt : i.val < (List.ofFn x).length := by simpa using i.isLt
+  rw [List.getD_eq_getElem?_getD,List.getElem?_append_left lt]
+  fin_cases i <;> rfl
+
+def exceptAt (slot : Nat) (a b : List Bool) : Prop :=
+  a.length=b.length ∧ ∀ i, i≠slot → a.getD i false=b.getD i false
+
+theorem appendSame {s : Nat} {a b : List Bool} (h : exceptAt s a b) (z : Bool) :
+    exceptAt s (a++[z]) (b++[z]) := by
+  refine ⟨by simp [h.1],?_⟩
+  intro i hi
+  by_cases lt : i<a.length
+  · have lt' : i<b.length := h.1 ▸ lt
+    simpa [List.getD_eq_getElem?_getD,List.getElem?_append_left lt,List.getElem?_append_left lt'] using h.2 i hi
+  · by_cases eqn : i=a.length
+    · subst i
+      have last (l : List Bool) : (l++[z]).getD l.length false=z := by simp [List.getD_eq_getElem?_getD]
+      rw [last,h.1,last]
+    · have h1 : (a++[z]).length ≤ i := by simp; omega
+      have h2 : (b++[z]).length ≤ i := by rw [List.length_append,←h.1]; simp; omega
+      rw [List.getD_eq_default _ _ h1,List.getD_eq_default _ _ h2]
+
+theorem freshSlot (w : List Bool) (a b : Bool) : exceptAt w.length (w++[a]) (w++[b]) := by
+  refine ⟨by simp,?_⟩
+  intro i hi
+  by_cases lt : i<w.length
+  · simp [List.getD_eq_getElem?_getD,List.getElem?_append_left lt]
+  · have h1 : (w++[a]).length ≤ i := by simp; omega
+    have h2 : (w++[b]).length ≤ i := by simp; omega
+    rw [List.getD_eq_default _ _ h1,List.getD_eq_default _ _ h2]
+
+theorem ignoresSlot {s : Nat} (gs : List Gate) (ok : ∀ t∈gs,s∉t.inputs)
+    (a b : List Bool) (agree : exceptAt s a b) : exceptAt s (run gs a) (run gs b) := by
+  induction gs generalizing a b with
+  | nil => exact agree
+  | cons t ts ih =>
+    have eqn : readGate t a=readGate t b := by
+      apply congrArg t.op.eval
+      apply List.map_congr_left
+      intro j hj
+      exact agree.2 j (fun e => ok t (by simp) (e ▸ hj))
+    apply ih (fun q h => ok q (by simp [h])) (stage a t) (stage b t)
+    simp only [stage,eqn]
+    exact appendSame agree _
+
+def finishMasked (post : List Gate) (out : Nat) (w : List Bool) (rail q : Bool) :=
+  finish post out (w++[rail]) (q && rail)
+
+theorem neutralMasked (post : List Gate) (out : Nat) (w : List Bool) (rail q : Bool)
+    (indep : ∀ g∈post,w.length∉g.inputs) (away : out≠w.length) :
+    finishMasked post out w rail q=finish post out (w++[false]) (q && rail) := by
+  exact (ignoresSlot post indep _ _ (appendSame (freshSlot w rail false) (q && rail))).2 out away
+
+theorem rawBankBelow (pre : List Gate) (ok : ∀ g∈pre,good g) (x y : Inp)
+    (h : ∀ i,x i=true → y i=true) :
+    below (run pre (List.ofFn x)) (run pre (List.ofFn y)) := by
+  apply run_mono _ ok
+  refine ⟨by simp,?_⟩
+  intro i hi
+  by_cases lt : i<12
+  · let j : Fin 12 := ⟨i,lt⟩
+    have a := rawRead [] x j
+    have b := rawRead [] y j
+    change (List.ofFn x).getD i false=x j at a
+    change (List.ofFn y).getD i false=y j at b
+    exact b.symm.trans (h j (a.symm.trans hi))
+  · have lo : (List.ofFn x).length ≤ i := by simpa using Nat.le_of_not_gt lt
+    simp [List.getD_eq_default _ _ lo] at hi
+
+/-- If the single inverter is read as !h AND q, supply the neighbors of q.
+The repaired gate q AND (a OR b) dominates the old answer on edge rows and
+is always false on independent inputs. A different positive row may be used. -/
+theorem incident (E : List (Fin 12 × Fin 12)) (q a b : Fin 12)
+    (locals : ∀ e ∈ E, q=e.1 ∨ q=e.2 →
+      (a=e.1 ∨ a=e.2) ∨ (b=e.1 ∨ b=e.2))
+    (supported : ∀ x : Inp, x q && (x a || x b) = true → graph E x=true)
+    (pre post : List Gate) (hp : ∀ g∈pre, good g) (hs : ∀ g∈post,good g)
+    (out : Nat) (h : Inp → Bool)
+    (bank : Inp → List Bool) (bankEq : ∀ x,bank x=run pre (List.ofFn x))
+    (indep : ∀ x g,g∈post → (bank x).length∉g.inputs)
+    (away : ∀ x,out≠(bank x).length)
+    (old : ∀ x, finishMasked post out (bank x) (!(h x)) (x q)=graph E x) :
+    ∀ x, finishMasked post out (bank x) (x a || x b) (x q)=graph E x := by
+  intro x
+  rw [neutralMasked _ _ _ _ _ (indep x) (away x)]
+  have H (y : Inp) : finish post out (bank y++[false]) (y q && !(h y))=graph E y := by
+    rw [← neutralMasked _ _ _ _ _ (indep y) (away y)]
+    exact old y
+  cases hx : graph E x with
+  | false =>
+    have zero : x q && (x a || x b)=false := by
+      cases hh : x q && (x a || x b) with
+      | false => rfl
+      | true => exact Bool.noConfusion (hx.symm.trans (supported x hh))
+    rw [zero]
+    have le := (run_mono post hs (extend
+      (a:=bank x++[false]) (b:=bank x++[false]) ⟨rfl,fun _ z=>z⟩
+      (v:=false) (w:=x q && !(h x)) (by simp))).2 out
+    cases hn : finish post out (bank x ++ [false]) false with
+    | false => rfl
+    | true => exact Bool.noConfusion ((le hn).symm.trans ((H x).trans hx))
+  | true =>
+    obtain ⟨e,he,hit⟩ := List.any_eq_true.mp hx
+    let y := pairOn e
+    have act := Bool.and_eq_true_iff.mp hit
+    have xy (i) : y i=true → x i=true := by
+      intro hi
+      rcases (show i=e.1 ∨ i=e.2 by simpa [y,pairOn] using hi) with rfl|rfl
+      · exact act.1
+      · exact act.2
+    have hy : graph E y=true := List.any_eq_true.mpr
+      ⟨e,he,by simp [onEdge,y,pairOn]⟩
+    have G : below (bank y++[false]) (bank x++[false]) := by
+      rw [bankEq,bankEq]
+      exact extend (rawBankBelow pre hp y x xy) (fun z=>z)
+    have flag : y q && !(h y)=true → x q && (x a || x b)=true := by
+      intro t
+      have tq := (Bool.and_eq_true_iff.mp t).1
+      have aq : q=e.1 ∨ q=e.2 := by simpa [y,pairOn] using tq
+      have loc := locals _ he aq
+      apply Bool.and_eq_true_iff.mpr
+      refine ⟨xy q tq,?_⟩
+      rcases loc with ha|hb
+      · have on : y a=true := by simpa [y,pairOn] using ha
+        simp [xy a on]
+      · have on : y b=true := by simpa [y,pairOn] using hb
+        simp [xy b on]
+    exact (run_mono post hs (extend G flag)).2 out ((H y).trans hy)
+end PEqualNP.Outside.L_meta_9750.SparseFan
