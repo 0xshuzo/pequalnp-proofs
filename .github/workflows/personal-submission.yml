@@ -1464,7 +1464,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-b9e2111e1acd', 'pnp/verify-lemmas-b9e525b5b70a', 'pnp/verify-lemmas-ba07665bce46', 'pnp/verify-lemmas-ba0d33f980b8', 'pnp/verify-lemmas-ba28de260c69', 'pnp/verify-lemmas-ba3b72d4782c', 'pnp/verify-lemmas-ba451e955d66', 'pnp/verify-lemmas-ba452a03d190', 'pnp/verify-lemmas-ba453fddc408', 'pnp/verify-lemmas-ba4fa4e33171']}
+          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-71870', 'prs': [74025]}]}
           
           if __name__ == '__main__':
               main()
