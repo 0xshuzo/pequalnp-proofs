@@ -1464,7 +1464,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'advisory': {'task': 'L-meta-69753', 'leased_task': 'L-meta-69753', 'proof': '152908243a7cd34f3cee3d9cea079f1c0b9a0f2f', 'head_ref': 'pnp/l-meta-69753-g1795957297', 'base_pr': 469, 'advisory_pr': 470, 'base_ref': 'pnp-base-9e418ec7a95b', 'base_sha': '9e418ec7a95b6ae7a9bffe9c48cfc7f0d61154ae', 'advisory_ref': 'pnp-advisory-9e418ec7a95b-own-pr', 'advisory_sha': 'a5dc06e45683f786873b214af8a49dbd86684dd9'}, 'ci_attempt': 1, 'task': 'L-meta-69753', 'defer_competing_table': True, 'leased_task': 'L-meta-69753', 'file': 'lean/PEqualNP/Outside/L_meta_69753.lean', 'branch': 'pnp/l-meta-69753-g1795957297', 'kind': 'check', 'run': '46269207865', 'ci_sha': '152908243a7cd34f3cee3d9cea079f1c0b9a0f2f', 'desk_prs': [], 'sha': '152908243a7cd34f3cee3d9cea079f1c0b9a0f2f', 'base': '9e418ec7a95b6ae7a9bffe9c48cfc7f0d61154ae', 'blob': '1b0db103bf927443d235aced2203ff566fcc7c56', 'statement': '9dc01cb256d72b0ddfde6696e260396c3ee0c4466d2443b2ad8eb18d3a6a3af8', 'until': 1795961227}
+          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-b72464c8e26c', 'pnp/verify-lemmas-b7504b3f6218', 'pnp/verify-lemmas-b751dc3c2aac', 'pnp/verify-lemmas-b75acdf75a92', 'pnp/verify-lemmas-b769a05fe301', 'pnp/verify-lemmas-b77b8d55e186', 'pnp/verify-lemmas-b77f916c7a28', 'pnp/verify-lemmas-b798a8d3c646', 'pnp/verify-lemmas-b7baf6da5620', 'pnp/verify-lemmas-b7bd430fbee7']}
           
           if __name__ == '__main__':
               main()
