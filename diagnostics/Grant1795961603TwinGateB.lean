@@ -1,0 +1,175 @@
+import PEqualNP.Defs
+namespace PEqualNP.Outside.L_meta_17681
+namespace GridCircuit
+open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity PEqualNP.MetaComplexity.NestedCover PEqualNP.TopForm
+def Good (base : ℕ) (gs : List Gate) := ∀ j (hj : j<gs.length),
+  (gs[j].op = .and ∨ gs[j].op = .or) ∧ gs[j].inputs.length = 2 ∧ ∀ i ∈ gs[j].inputs, i < base+j
+theorem good_iff (n) (C : Circuit) : Good n C.gates ↔ IsAO2 n C := by
+  constructor
+  · intro h
+    refine ⟨?_,?_,?_⟩
+    · intro g hg; obtain ⟨j,hj,rfl⟩ := List.mem_iff_getElem.mp hg; exact (h j hj).1
+    · intro j hj k hk
+      have eq : gateAt C j = C.gates[j] := by simp [gateAt,List.getD,hj]
+      exact (h j hj).2.2 k (eq ▸ hk)
+    · intro g hg; obtain ⟨j,hj,rfl⟩ := List.mem_iff_getElem.mp hg; exact (h j hj).2.1
+  · rintro ⟨hm,hb,ha⟩ j hj
+    have eq : gateAt C j = C.gates[j] := by simp [gateAt,List.getD,hj]
+    exact ⟨hm _ (List.getElem_mem hj),ha _ (List.getElem_mem hj),fun k hk => hb j hj k (eq ▸ hk)⟩
+
+theorem good_append {n} {a b : List Gate} (ha : Good n a) (hb : Good (n+a.length) b) : Good n (a++b) := by
+  intro j hj
+  by_cases h : j<a.length
+  · simpa only [List.getElem_append_left h] using ha j h
+  · have hy : j-a.length < b.length := by simp at hj; omega
+    have h1 := hb (j-a.length) hy
+    rw [show n+a.length+(j-a.length)=n+j by omega] at h1
+    simpa only [List.getElem_append_right (by omega : a.length≤j)] using h1
+
+def name {n m} (f : Fin n → Fin m) (base i : ℕ) :=
+  if hi : i<n then (f ⟨i,hi⟩).val else base+(i-n)
+def renameG {n m} (f : Fin n → Fin m) (base : ℕ) (g : Gate) : Gate :=
+  ⟨g.op,g.inputs.map (name f base)⟩
+theorem name_lt {n m} (f : Fin n → Fin m) {base j i : ℕ} (hb : m≤base) (hi : i<n+j) :
+    name f base i < base+j := by
+  unfold name
+  split
+  next h => have := (f ⟨i,h⟩).isLt; omega
+  next => omega
+
+theorem good_rename {n m base gs} (f : Fin n → Fin m) (hb : m≤base) (h : Good n gs) :
+    Good base (gs.map (renameG f base)) := by
+  intro j hj
+  have hj' : j<gs.length := by simpa using hj
+  simp only [List.getElem_map,renameG,List.length_map]
+  obtain ⟨ho,hl,hi⟩ := h j hj'
+  refine ⟨ho,hl,?_⟩
+  intro k hk
+  obtain ⟨i,hi',rfl⟩ := List.mem_map.mp hk
+  exact name_lt f hb (hi i hi')
+
+def step (w : List Bool) (g : Gate) := w ++ [g.op.eval (g.inputs.map fun i => w.getD i false)]
+def run (gs : List Gate) (w : List Bool) := gs.foldl step w
+theorem len (gs : List Gate) (w : List Bool) : (run gs w).length = w.length+gs.length := by
+  induction gs generalizing w with
+  | nil => simp [run]
+  | cons g gs ih =>
+    change (run gs (step w g)).length = _
+    rw [ih]; simp [step]; omega
+theorem old (gs : List Gate) (w : List Bool) (k : ℕ) (hk : k<w.length) : (run gs w).getD k false = w.getD k false := by
+  induction gs generalizing w with
+  | nil => rfl
+  | cons g gs ih =>
+    change (run gs (step w g)).getD k false = _
+    rw [ih (step w g) (by simp [step]; omega)]
+    exact List.getD_append _ _ _ _ hk
+
+theorem lookup {n m} (f : Fin n → Fin m) (W : List Bool) (hw : m ≤ W.length)
+    (x : Fin n → Bool) (ag : ∀ p, W.getD (f p).val false = x p) (z : List Bool) (i : Nat) :
+    (W++z).getD (name f W.length i) false = (List.ofFn x++z).getD i false := by
+  unfold name
+  split
+  next hi =>
+    rw [List.getD_append _ _ _ _ (by have := (f ⟨i,hi⟩).isLt; omega),List.getD_append _ _ _ _ (by simpa)]
+    simpa [List.getD,hi] using ag ⟨i,hi⟩
+  next hi =>
+    simp only [List.getD_eq_getElem?_getD,List.getElem?_append_right (by omega : W.length ≤ W.length+(i-n)),
+      List.getElem?_append_right (by simp;omega : (List.ofFn x).length ≤ i),List.length_ofFn,Nat.add_sub_cancel_left]
+
+theorem sim {n m} (f : Fin n → Fin m) (W : List Bool) (hw : m≤W.length)
+    (x : Fin n → Bool) (ag : ∀ p, W.getD (f p).val false = x p) (gs : List Gate) (z : List Bool) :
+    ∃ endBits, run gs (List.ofFn x ++ z) = List.ofFn x ++ endBits ∧
+      run (gs.map (renameG f W.length)) (W++z) = W++endBits := by
+  induction gs generalizing z with
+  | nil => exact ⟨z,rfl,rfl⟩
+  | cons g gs ih =>
+    let bit := g.op.eval (g.inputs.map fun i => (List.ofFn x ++ z).getD i false)
+    obtain ⟨t,h1,h2⟩ := ih (z++[bit])
+    refine ⟨t,?_,?_⟩
+    · simpa [run,step,bit,List.append_assoc] using h1
+    · have hstep : step (W++z) (renameG f W.length g) = W++(z++[bit]) := by
+        simp only [step,renameG,List.map_map,Function.comp_def,lookup f W hw x ag,List.append_assoc,bit]
+      change run _ (step (W++z) (renameG f W.length g)) = _
+      rw [hstep];exact h2
+
+theorem copy_val {n m} (f : Fin n → Fin m) (W : List Bool) (hw : m≤W.length)
+    (x : Fin n → Bool) (ag : ∀ p, W.getD (f p).val false = x p) (C : Circuit) :
+    (run (C.gates.map (renameG f W.length)) W).getD (name f W.length C.output) false = circuitFun n C x := by
+  obtain ⟨z,h1,h2⟩ := sim f W hw x ag C.gates []
+  simp only [List.append_nil] at h1 h2
+  change _ = (run C.gates (List.ofFn x)).getD C.output false
+  rw [h1,h2,lookup _ _ hw x ag]
+
+def Gadget {n} (f : (Fin n → Bool) → Bool) (k : ℕ) := ∃ C : Circuit, IsAO2 n C ∧
+  C.output < n + C.gates.length ∧ C.size = k ∧ circuitFun n C = f
+
+theorem output_valid {n} (C : Circuit) (yes : ∃ x, circuitFun n C x = true) :
+    C.output<n+C.gates.length := by
+  by_contra! h
+  obtain ⟨x,hx⟩ := yes
+  change (run C.gates (List.ofFn x)).getD C.output false = true at hx
+  rw [List.getD_eq_default _ _ (by simpa [len] using h)] at hx;contradiction
+
+theorem relabel {n m} (C : Circuit) (ok : IsAO2 n C) (valid : C.output<n+C.gates.length)
+    (f : Fin n → Fin m) :
+    Gadget (fun x => circuitFun n C (x ∘ f)) C.size := by
+  let D : Circuit := ⟨C.gates.map (renameG f m),name f m C.output⟩
+  refine ⟨D,(good_iff m D).mp (good_rename f le_rfl ((good_iff n C).mpr ok)),?_,?_,?_⟩
+  · simpa only [D,List.length_map] using name_lt f le_rfl valid
+  · simp [Circuit.size,D]
+  · funext x
+    have h := copy_val f (List.ofFn x) (by simp) (x ∘ f) (fun i => by simp [List.getD]) C
+    change (run (C.gates.map (renameG f m)) (List.ofFn x)).getD (name f m C.output) false = _
+    simpa only [List.length_ofFn] using h
+
+def op (b : Bool) : GateOp := if b then .and else .or
+def bop (b p q : Bool) : Bool := if b then p && q else p || q
+
+theorem last_ok (base i j) (b : Bool) (hi : i<base) (hj : j<base) :
+    Good base [⟨op b,[i,j]⟩] := by
+  intro k hk
+  have eq : k=0 := by simp at hk;omega
+  subst k; cases b <;> simp [op,hi,hj]
+
+theorem last_eval (g : Gate) (W : List Bool) : (run [g] W).getD W.length false =
+    g.op.eval (g.inputs.map fun i => W.getD i false) := by simp [run,step,List.getD]
+
+theorem append_run (a b : List Gate) (w : List Bool) : run (a++b) w = run b (run a w) := List.foldl_append
+
+def merged {n : ℕ} (u v : Fin n) (x : Fin n → Bool) (i : Fin n) : Bool :=
+  if i=u then x u || x v else x i
+
+theorem one_or {n : ℕ} (C : Circuit) (h : Monotone2 C) (u v : Fin n) :
+    ∃ D : Circuit, Monotone2 D ∧ D.size=C.size+1 ∧
+      ∀ x, circuitFun n D x = circuitFun n C (merged u v x) := by
+  let f (i : Fin n) : Fin (n+1) := if i=u then Fin.last n else i.castSucc
+  let g : Gate := ⟨.or,[u.val,v.val]⟩
+  let D : Circuit := ⟨[g]++C.gates.map (renameG f (n+1)),name f (n+1) C.output⟩
+  refine ⟨D,?_,?_,?_⟩
+  · intro j hj
+    rcases List.mem_append.mp hj with hj|hj
+    · have e := List.mem_singleton.mp hj
+      subst j
+      exact ⟨Or.inr rfl,by simp [g]⟩
+    · obtain ⟨k,hk,rfl⟩ := List.mem_map.mp hj
+      exact ⟨(h k hk).1,by simpa [renameG] using (h k hk).2⟩
+  · simp [D,Circuit.size,Nat.add_comm]
+  · intro x
+    let W := run [g] (List.ofFn x)
+    have wl : W.length=n+1 := by simp [W,len]
+    have atlast : W.getD n false = (x u || x v) := by
+      simpa [W,g,GateOp.eval,List.getD] using (last_eval g (List.ofFn x))
+    have val (i : Fin n) : W.getD (f i).val false=merged u v x i := by
+      by_cases ih : i=u
+      · simpa [f,merged,ih] using atlast
+      · change (run [g] (List.ofFn x)).getD (f i).val false=_
+        simp only [f,ih,↓reduceIte,Fin.val_castSucc,merged]
+        rw [old _ _ _ (by simp)]
+        simp [List.getD]
+    have eq := copy_val f W (by omega) (merged u v x) val C
+    change (run ([g]++C.gates.map (renameG f (n+1))) (List.ofFn x)).getD (name f (n+1) C.output) false=_
+    rw [append_run]
+    change (run (C.gates.map (renameG f (n+1))) W).getD (name f (n+1) C.output) false=_
+    simpa only [wl] using eq
+end GridCircuit
+end PEqualNP.Outside.L_meta_17681
