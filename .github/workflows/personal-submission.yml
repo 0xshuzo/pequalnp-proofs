@@ -1254,89 +1254,6 @@ jobs:
           )
           
           
-          NATIVE_RESERVE_REFS_0313 = {
-              'part1': (
-                  'pnp-advisory-0d4d1790f77d-own-pr',
-                  'pnp-advisory-1160ebddd773-own-pr',
-                  'pnp-advisory-228e0b2f1c60-own-pr',
-                  'pnp-advisory-3910abc4255b-own-pr',
-                  'pnp-advisory-412d6d85ac05-own-pr',
-                  'pnp-advisory-57c89b24dfd2-own-pr',
-                  'pnp-advisory-83e81d845a6d-own-pr',
-                  'pnp-base-0d4d1790f77d',
-                  'pnp-base-1160ebddd773',
-                  'pnp-base-228e0b2f1c60',
-                  'pnp-base-3910abc4255b',
-                  'pnp-base-412d6d85ac05',
-                  'pnp-base-57c89b24dfd2',
-                  'pnp-base-83e81d845a6d',
-                  'pnp/l-meta-32506-g1795853111',
-                  'pnp/l-meta-33076-g1795811196',
-                  'pnp/l-meta-35030-g1795834042',
-                  'pnp/l-meta-35598-g1795832070',
-                  'pnp/l-meta-36026-g1795870130',
-                  'pnp/l-meta-51754-g1795869309',
-                  'pnp/l-meta-52322-g1795866978',
-                  'pnp/l-meta-52586-g1795867600',
-                  'pnp/l-meta-52682-g1795870753',
-              ),
-              'part2': (
-                  'pnp-advisory-0e8b82a60fdc-own-pr',
-                  'pnp-advisory-6998cabaaf63-own-pr',
-                  'pnp-advisory-6a7adbb5f8cf-own-pr',
-                  'pnp-advisory-6b7a26e5d084-own-pr',
-                  'pnp-advisory-a1c3a23a1f6d-own-pr',
-                  'pnp-advisory-da09c9310dea-own-pr',
-                  'pnp-advisory-fc8d2d78805c-own-pr',
-                  'pnp-base-0e8b82a60fdc',
-                  'pnp-base-6998cabaaf63',
-                  'pnp-base-6a7adbb5f8cf',
-                  'pnp-base-6b7a26e5d084',
-                  'pnp-base-a1c3a23a1f6d',
-                  'pnp-base-da09c9310dea',
-                  'pnp-base-fc8d2d78805c',
-                  'pnp/l-meta-29960-g1795804872',
-                  'pnp/l-meta-30634-g1795804006',
-                  'pnp/l-meta-34752-g1795868855',
-                  'pnp/l-meta-34796-g1795830684',
-                  'pnp/l-meta-34876-g1795863366',
-                  'pnp/l-meta-51982-g1795865029',
-                  'pnp/l-meta-52328-g1795865036',
-                  'pnp/l-meta-52832-g1795864121',
-              ),
-              'part3': (
-                  'pnp-advisory-0050565f66bd-own-pr',
-                  'pnp-advisory-10e5fdbd8d90-own-pr',
-                  'pnp-advisory-4fc4c23fd573-own-pr',
-                  'pnp-advisory-5a8f57141694-own-pr',
-                  'pnp-advisory-700a673bb1b7-own-pr',
-                  'pnp-advisory-710d6e3ecddb-own-pr',
-                  'pnp-advisory-e85a16d9abe9-own-pr',
-                  'pnp-base-0050565f66bd',
-                  'pnp-base-10e5fdbd8d90',
-                  'pnp-base-4fc4c23fd573',
-                  'pnp-base-5a8f57141694',
-                  'pnp-base-700a673bb1b7',
-                  'pnp-base-710d6e3ecddb',
-                  'pnp-base-e85a16d9abe9',
-                  'pnp/l-meta-34732-g1795827076',
-                  'pnp/l-meta-34948-g1795838542',
-                  'pnp/l-meta-35034-g1795840832',
-                  'pnp/l-meta-35656-g1795875438',
-                  'pnp/l-meta-36116-g1795828702',
-                  'pnp/l-meta-43236-g1795854871',
-                  'pnp/l-meta-43634-g1795844749',
-                  'pnp/l-meta-49553-g1795857231',
-                  'pnp/l-meta-51746-g1795866039',
-              ),
-              'part4': (
-                  'pnp-advisory-90ee660da53a-own-pr',
-                  'pnp-base-90ee660da53a',
-                  'pnp/l-meta-35002-g1795831347',
-              ),
-          }
-          
-          
           def named_fork_refs(branches_to_check):
               started=int(time.time())
               protected=[]
@@ -1420,11 +1337,6 @@ jobs:
                   require(repo['full_name'] == UPSTREAM and repo['id'] == UPSTREAM_ID and
                           repo['default_branch'] == 'main', 'Unexpected upstream')
                   print('PERSONAL_LOGIN_CONFIRMED 0xshuzo', flush=True)
-                  if 'native_reserve_refs' in CANDIDATE:
-                      group = CANDIDATE['native_reserve_refs']
-                      require(set(CANDIDATE)=={'native_reserve_refs'} and isinstance(group,str) and group in NATIVE_RESERVE_REFS_0313,
-                              'Unexpected native reserve selection')
-                      return named_fork_refs(NATIVE_RESERVE_REFS_0313[group])
                   if 'native_input_refs' in CANDIDATE:
                       require(CANDIDATE=={'native_input_refs':'20261129-19'}, 'Unexpected native cohort selection')
                       return named_fork_refs(NATIVE_INPUT_REFS_20261129)
@@ -1449,7 +1361,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'native_reserve_refs': 'part4'}
+          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-ab4b1a8f8958', 'pnp/verify-lemmas-ab6678a9e9b6', 'pnp/verify-lemmas-ab693031e1ed', 'pnp/verify-lemmas-ab6a06e5ec0d', 'pnp/verify-lemmas-ab83e4c5e0a8', 'pnp/verify-lemmas-ab89ba8bce92']}
           
           if __name__ == '__main__':
               main()
