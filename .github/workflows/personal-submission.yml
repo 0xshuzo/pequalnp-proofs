@@ -1470,7 +1470,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-92401', 'prs': [91162, 91295]}]}
+          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-dfd3b3aaa490', 'pnp/verify-lemmas-dfdd8cfa3297', 'pnp/verify-lemmas-dfe5d2bc8d72', 'pnp/verify-lemmas-e0089e63ddb5']}
           
           if __name__ == '__main__':
               main()
