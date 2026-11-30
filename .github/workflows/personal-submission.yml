@@ -1464,7 +1464,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-84113', 'prs': [84662, 85209]}]}
+          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-90337', 'prs': []}]}
           
           if __name__ == '__main__':
               main()
