@@ -1,0 +1,136 @@
+import PEqualNP.Defs
+
+namespace PEqualNP.Outside.L_meta_32582.TreePorts
+
+variable {V : Type} [DecidableEq V]
+inductive Tree (V : Type)
+  | root (v : V)
+  | leaf (t : Tree V) (x a b : V)
+
+open Tree
+
+def verts : Tree V → Finset V
+  | .root p => {p}
+  | .leaf t _ a b => insert a (insert b (verts t))
+
+def sound : Tree V → Prop
+  | .root _ => True
+  | .leaf t x a b => sound t ∧ x ∈ verts t ∧ a ∉ verts t ∧ b ∉ verts t ∧ a ≠ b
+
+abbrev Rows (V : Type) := List (Finset V)
+
+def touched (L : Rows V) (q : V) : Prop := ∃ e ∈ L, q ∈ e
+
+theorem touch_cons (e : Finset V) (L : Rows V) (q : V) :
+    touched (e :: L) q ↔ q ∈ e ∨ touched L q := by simp [touched]
+
+def build : Tree V → V → Rows V
+  | .root _, _ => []
+  | .leaf t x a b, p =>
+      if p=a then {x,b} :: build t x else if p=b then {x,a} :: build t x
+      else {a,b} :: build t p
+
+theorem occupied (t : Tree V) (w : sound t) (p : V) (hp : p∈verts t) (q : V) :
+    touched (build t p) q ↔ q ∈ verts t ∧ q ≠ p := by
+  induction t generalizing p with
+  | root v =>
+    have eq : p = v := by simpa [verts] using hp
+    subst p
+    simp [verts,build,touched]
+  | leaf t x a b ih =>
+    obtain ⟨wt,hx,ha,hb,hab⟩ := w
+    simp only [verts,Finset.mem_insert] at hp ⊢
+    by_cases pa : p=a
+    · subst p
+      simp only [build,if_pos rfl,touch_cons,Finset.mem_insert,Finset.mem_singleton]
+      rw [ih wt x hx]
+      grind
+    · by_cases pb : p=b
+      · subst p
+        simp only [build,if_neg pa,if_pos rfl,touch_cons,Finset.mem_insert,Finset.mem_singleton]
+        rw [ih wt x hx]
+        grind
+      · have pt : p ∈ verts t := by tauto
+        simp only [build,if_neg pa,if_neg pb,touch_cons,Finset.mem_insert,Finset.mem_singleton]
+        rw [ih wt p pt]
+        grind
+
+def legal : Tree V → Rows V → Prop
+  | .root _, L => L=[]
+  | .leaf t x a b, L => ∃ e R, L=e::R ∧ legal t R ∧
+      (e={a,b} ∨ e={x,a} ∨ e={x,b}) ∧ ∀ v∈e, ¬touched R v
+
+theorem build_legal (t : Tree V) (w : sound t) (p : V) (hp : p∈verts t) :
+    legal t (build t p) := by
+  induction t generalizing p with
+  | root v => rfl
+  | leaf t x a b ih =>
+    obtain ⟨wt,hx,ha,hb,hab⟩ := w
+    by_cases pa : p=a
+    · subst p
+      simp only [build,if_pos rfl]
+      refine ⟨_,_,rfl,ih wt x hx,Or.inr (Or.inr rfl),?_⟩
+      intro v hv
+      rw [occupied t wt x hx]
+      simp only [Finset.mem_insert,Finset.mem_singleton] at hv
+      grind
+    · by_cases pb : p=b
+      · subst p
+        simp only [build,if_neg pa,if_pos rfl]
+        refine ⟨_,_,rfl,ih wt x hx,Or.inr (Or.inl rfl),?_⟩
+        intro v hv
+        rw [occupied t wt x hx]
+        simp only [Finset.mem_insert,Finset.mem_singleton] at hv
+        grind
+      · have pt : p∈verts t := by
+          simp only [verts,Finset.mem_insert] at hp
+          tauto
+        simp only [build,if_neg pa,if_neg pb]
+        refine ⟨_,_,rfl,ih wt p pt,Or.inl rfl,?_⟩
+        intro v hv
+        rw [occupied t wt p pt]
+        simp only [Finset.mem_insert,Finset.mem_singleton] at hv
+        grind
+
+theorem every (t : Tree V) (w : sound t) (L : Rows V) (h : legal t L) :
+    ∃ p ∈ verts t, L=build t p := by
+  induction t generalizing L with
+  | root v => exact ⟨v,by simp [verts],h⟩
+  | leaf t x a b ih =>
+    obtain ⟨wt,hx,ha,hb,hab⟩ := w
+    obtain ⟨e,R,rfl,prev,casesE,free⟩ := h
+    obtain ⟨p,hp,rfl⟩ := ih wt R prev
+    have pa : p ≠ a := fun eq => ha (eq ▸ hp)
+    have pb : p ≠ b := fun eq => hb (eq ▸ hp)
+    rcases casesE with rfl | rfl | rfl
+    · exact ⟨p,by simp [verts,hp],by simp [build,pa,pb]⟩
+    · have outsideX := free x (by simp)
+      rw [occupied t wt p hp] at outsideX
+      have eq : x=p := by tauto
+      exact ⟨b,by simp [verts],by simp [build,hab.symm,eq]⟩
+    · have outsideX := free x (by simp)
+      rw [occupied t wt p hp] at outsideX
+      have eq : x=p := by tauto
+      exact ⟨a,by simp [verts],by simp [build,eq]⟩
+
+/-- Arbitrary forbidden edges and any other predicate on the actual labeled row
+pairs filter the same ports. Each feasible row list occurs exactly once. -/
+noncomputable def portEquiv (t : Tree V) (w : sound t) (allow : Rows V → Prop) :
+    {p : V // p∈verts t ∧ allow (build t p)} ≃
+      {L : Rows V // legal t L ∧ allow L} := by
+  classical
+  apply Equiv.ofBijective (fun p => ⟨build t p.val,build_legal t w p.val p.property.1,p.property.2⟩)
+  constructor
+  · intro p q e
+    apply Subtype.ext
+    by_contra ne
+    have eq : build t p.val = build t q.val := congrArg Subtype.val e
+    have no : ¬touched (build t p.val) p.val := by rw [occupied t w p.val p.property.1]; simp
+    rw [eq] at no
+    exact no ((occupied t w q.val q.property.1 p.val).mpr ⟨p.property.1,ne⟩)
+  · intro L
+    obtain ⟨p,hp,eq⟩ := every t w L.val L.property.1
+    have allowed : allow (build t p) := eq ▸ L.property.2
+    exact ⟨⟨p,hp,allowed⟩,Subtype.ext eq.symm⟩
+
+end PEqualNP.Outside.L_meta_32582.TreePorts
