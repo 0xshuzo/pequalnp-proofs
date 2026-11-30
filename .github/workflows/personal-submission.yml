@@ -1125,17 +1125,28 @@ jobs:
                   print('HELD_COMPETITION',gid,','.join(map(str,live)),flush=True)
           
           
-          def closure_inventory():
-              """Read all of this account's closed upstream PRs and their closure comments."""
-              query = f'repo:{UPSTREAM} is:pr is:closed author:0xshuzo'
-              search = api('search/issues?' + urlencode({'per_page':1, 'q':query}))
-              require(not search['incomplete_results'] and search['total_count'] < 1000,
-                      'Closed pull request search incomplete')
-              request = gh('pr','list','--repo',UPSTREAM,'--author','0xshuzo','--state','closed',
-                           '--limit','1000','--json','number,title,author,headRefOid,state,closedAt,mergedAt,files,comments')
-              rows=json.loads(request.stdout)
-              require(len({r['number'] for r in rows}) == len(rows) == search['total_count'],
-                      'Closed upstream pull request count changed')
+          def closure_inventory(filing=None):
+              """Read closure comments for a verified filing or the whole account."""
+              fields = 'number,title,author,headRefOid,state,closedAt,mergedAt,files,comments'
+              if filing is not None:
+                  number, task, head = filing['number'], filing['task'], filing['head']
+                  require(type(number) is int and number > 0 and re.fullmatch(r'L-[a-z]+-[0-9]+', task)
+                          and re.fullmatch('[0-9a-f]{40}', head), 'Invalid closure filing')
+                  request = gh('pr', 'view', str(number), '--repo', UPSTREAM, '--json', fields)
+                  row = json.loads(request.stdout)
+                  require((row['number'], row['title'], row['headRefOid']) == (number, task, head),
+                          'Closure differs from verified filing')
+                  rows = [row]
+              else:
+                  query = f'repo:{UPSTREAM} is:pr is:closed author:0xshuzo'
+                  search = api('search/issues?' + urlencode({'per_page':1, 'q':query}))
+                  require(not search['incomplete_results'] and search['total_count'] < 1000,
+                          'Closed pull request search incomplete')
+                  request = gh('pr','list','--repo',UPSTREAM,'--author','0xshuzo','--state','closed',
+                               '--limit','1000','--json',fields)
+                  rows=json.loads(request.stdout)
+                  require(len({r['number'] for r in rows}) == len(rows) == search['total_count'],
+                          'Closed upstream pull request count changed')
               for r in sorted(rows,key=lambda x:x['number']):
                   require(r['author']['login']=='0xshuzo' and r['state'] in ('CLOSED','MERGED'),
                           'Unexpected PR author or state')
@@ -1149,7 +1160,8 @@ jobs:
                   data['files']=[f['path'] for f in r['files']]
                   data['comments']=comments
                   print('CLOSED_PR',json.dumps(data),flush=True)
-              print('CLOSED_TOTAL',len(rows),flush=True)
+              if filing is None:
+                  print('CLOSED_TOTAL',len(rows),flush=True)
           
           
           def filing_times(pairs):
@@ -1463,14 +1475,14 @@ jobs:
                   elif 'filing_times' in CANDIDATE:
                       filing_times(CANDIDATE['filing_times'])
                   elif 'closures' in CANDIDATE:
-                      closure_inventory()
+                      closure_inventory(CANDIDATE.get('closure_filing'))
                   elif 'audit' in CANDIDATE:
                       audit(CANDIDATE['audit'])
                   elif CANDIDATE:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'closures': 1}
+          CANDIDATE = {'closures': 1, 'closure_filing': {'number': 91601, 'task': 'L-meta-92684', 'head': '2a252200dfece3948d1c7d71e882a0932a66b1c3'}}
           
           if __name__ == '__main__':
               main()
