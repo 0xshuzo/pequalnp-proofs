@@ -1440,6 +1440,12 @@ jobs:
                   require(repo['full_name'] == UPSTREAM and repo['id'] == UPSTREAM_ID and
                           repo['default_branch'] == 'main', 'Unexpected upstream')
                   print('PERSONAL_LOGIN_CONFIRMED 0xshuzo', flush=True)
+                  if CANDIDATE == {'native_input_refs':'20261130-52458'}:
+                      return named_fork_refs((
+                          'pnp-advisory-c5e6f4324f0e-own-pr',
+                          'pnp-base-c5e6f4324f0e',
+                          'pnp/l-meta-52458-g1795894531',
+                      ))
                   if 'native_input_refs' in CANDIDATE:
                       require(CANDIDATE=={'native_input_refs':'20261129-19'}, 'Unexpected native cohort selection')
                       return named_fork_refs(NATIVE_INPUT_REFS_20261129)
@@ -1464,7 +1470,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-db692df18ef2', 'pnp/verify-lemmas-dbe2b7298ca9', 'pnp/verify-lemmas-dc45e9f93c6f', 'pnp/verify-lemmas-dc49a0edbd60']}
+          CANDIDATE = {'native_input_refs': '20261130-52458'}
           
           if __name__ == '__main__':
               main()
