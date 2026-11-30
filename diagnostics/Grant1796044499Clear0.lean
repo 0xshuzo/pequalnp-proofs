@@ -1,0 +1,163 @@
+import PEqualNP.Defs
+
+namespace Grant1796044499.Price
+open PEqualNP.ProofComplexity
+variable {V : Type} [DecidableEq V]
+
+private theorem twoCompatible {R : Clause V} (no : ∃a,¬ClauseSat a R)
+    {l m : Literal V} (hl : l∉R) (hm : m∉R) (ok : l.1=m.1 → l.2=m.2) :
+    ∃a,¬ClauseSat a R ∧ a l.1=l.2 ∧ a m.1=m.2 := by
+  obtain ⟨z,hz⟩:=no
+  let a (i : V) := if i=l.1 then l.2 else if i=m.1 then m.2 else z i
+  have la : a l.1=l.2 := by simp [a]
+  have ma : a m.1=m.2 := by
+    by_cases h : m.1=l.1
+    · simp [a,h,ok h.symm]
+    · simp [a,h]
+  refine ⟨a,?_,la,ma⟩
+  rintro ⟨i,hi,h⟩
+  by_cases e : i.1=l.1
+  · have f : i=l := Prod.ext e (by rw [←h,e,la])
+    exact hl (f ▸ hi)
+  by_cases e' : i.1=m.1
+  · have f : i=m := Prod.ext e' (by rw [←h,e',ma])
+    exact hm (f ▸ hi)
+  exact hz ⟨i,hi,by simpa [a,e,e'] using h⟩
+
+private theorem ordinaryWeak {C R : Clause V} (nt : ∃a,¬ClauseSat a R)
+    (wk : ∀a,ClauseSat a C → ClauseSat a R) : C⊆R := by
+  intro l hl
+  by_contra miss
+  obtain ⟨a,no,on,_⟩:=twoCompatible nt miss miss (fun _=>rfl)
+  exact no (wk a ⟨l,hl,on⟩)
+
+private theorem ordinaryPair {C D R : Clause V} (nt : ∃a,¬ClauseSat a R)
+    (hr : ∀a,ClauseSat a C → ClauseSat a D → ClauseSat a R) :
+    C⊆R ∨ D⊆R ∨ ∃T,T⊆R ∧ (IsResolvent C D T ∨ IsResolvent D C T) := by
+  classical
+  by_cases cs : C⊆R
+  · exact Or.inl cs
+  by_cases ds : D⊆R
+  · exact Or.inr (Or.inl ds)
+  right;right
+  obtain ⟨l,lc,lr⟩:=Finset.not_subset.mp cs
+  obtain ⟨m,md,mr⟩:=Finset.not_subset.mp ds
+  have cross {i j : Literal V} (ic : i∈C) (jd : j∈D) (ir : i∉R) (jr : j∉R) :
+      i.1=j.1 ∧ i.2≠j.2 := by
+    by_contra! fail
+    obtain ⟨a,no,ia,ja⟩:=twoCompatible nt ir jr fail
+    exact no (hr a ⟨i,ic,ia⟩ ⟨j,jd,ja⟩)
+  have ex:=cross lc md lr mr
+  have cpart : C.erase l ⊆ R := by
+    intro i hi
+    obtain ⟨ne,ic⟩:=Finset.mem_erase.mp hi
+    by_contra ir
+    have f:=cross ic md ir mr
+    apply ne
+    apply Prod.ext (f.1.trans ex.1.symm)
+    cases a:i.2 <;> cases b:l.2 <;> cases c:m.2 <;> simp_all
+  have dpart : D.erase m ⊆ R := by
+    intro i hi
+    obtain ⟨ne,di⟩:=Finset.mem_erase.mp hi
+    by_contra ir
+    have f:=cross lc di lr ir
+    apply ne
+    apply Prod.ext (f.1.symm.trans ex.1)
+    cases a:i.2 <;> cases b:l.2 <;> cases c:m.2 <;> simp_all
+  refine ⟨C.erase l ∪ D.erase m,Finset.union_subset cpart dpart,?_⟩
+  rcases l with ⟨v,b⟩;rcases m with ⟨w,d⟩
+  change v=w ∧ b≠d at ex
+  obtain ⟨rfl,hn⟩:=ex
+  cases b <;> cases d <;> simp at hn
+  · exact Or.inr ⟨v,md,lc,Finset.union_comm _ _⟩
+  · exact Or.inl ⟨v,lc,md,rfl⟩
+
+def SatAll (R : Clause V) := ∀a,ClauseSat a R
+def Track (ρ : List (Clause V)) (R : Clause V) := SatAll R ∨ ∃T∈ρ,T⊆R
+private theorem up {C D : Clause V} {a : V→Bool} (cd : C⊆D) :
+    ClauseSat a C → ClauseSat a D := fun ⟨l,hl,hit⟩=>⟨l,cd hl,hit⟩
+
+
+private theorem credit {F : Set (Clause V)} {rho : List (Clause V)} (der : IsDerivation F rho)
+    {C D R : Clause V} (left : Track rho C) (right : Track rho D)
+    (semantic : ∀ a, ClauseSat a C → ClauseSat a D → ClauseSat a R) :
+    ∃ σ, IsDerivation F σ ∧ σ.length≤rho.length+1 ∧ (∀T∈rho,T∈σ) ∧ Track σ R := by
+  classical
+  have keep (q : Track rho R) : ∃σ,IsDerivation F σ ∧ σ.length≤rho.length+1 ∧
+      (∀T∈rho,T∈σ) ∧ Track σ R := ⟨rho,der,by omega,fun _ h=>h,q⟩
+  by_cases t : SatAll R
+  · exact keep (Or.inl t)
+  have nt : ∃a,¬ClauseSat a R := by simpa [SatAll] using t
+  rcases left with cfull|⟨A,am,asub⟩ <;> rcases right with dfull|⟨B,bm,bsub⟩
+  · exact (t (fun a=>semantic a (cfull a) (dfull a))).elim
+  · exact keep (Or.inr ⟨B,bm,ordinaryWeak nt (fun a h=>semantic a (cfull a) (up bsub h))⟩)
+  · exact keep (Or.inr ⟨A,am,ordinaryWeak nt (fun a h=>semantic a (up asub h) (dfull a))⟩)
+  · rcases ordinaryPair nt (fun a ha hb => semantic a (up asub ha) (up bsub hb)) with s|s|⟨T,sub,rr⟩
+    · exact keep (Or.inr ⟨A,am,s⟩)
+    · exact keep (Or.inr ⟨B,bm,s⟩)
+    · have td : IsDerivation F (T::rho) := by
+        rcases rr with rr|rr
+        · exact .res der am bm rr
+        · exact .res der bm am rr
+      exact ⟨T::rho,td,by simp,fun a h=>List.mem_cons_of_mem _ h,Or.inr ⟨T,List.mem_cons_self,sub⟩⟩
+
+def expand (R : Clause V) : List V → Clause V
+  | [] => R
+  | p::ps => insert (p,true) (expand R ps)
+
+theorem plusSat (R : Clause V) (p : V) (s : Bool) (a : V → Bool) :
+    ClauseSat a (insert (p,s) R) ↔ a p=s ∨ ClauseSat a R := by
+  unfold ClauseSat
+  constructor
+  · rintro ⟨l,hl,hit⟩
+    rcases Finset.mem_insert.mp hl with eq|old
+    · subst l; exact Or.inl hit
+    · exact Or.inr ⟨l,old,hit⟩
+  · rintro (hit|⟨l,hl,hit⟩)
+    · exact ⟨(p,s),Finset.mem_insert_self _ _,hit⟩
+    · exact ⟨l,Finset.mem_insert_of_mem hl,hit⟩
+
+theorem expandSat (R : Clause V) (ps : List V) (a : V → Bool) :
+    ClauseSat a (expand R ps) ↔ ClauseSat a R ∨ ∃ p∈ps, a p=true := by
+  induction ps with
+  | nil => simp [expand]
+  | cons p ps ih => rw [expand,plusSat,ih]; simp only [List.mem_cons]; grind
+
+private theorem liftTrack {rho sigma : List (Clause V)} (inc : ∀T∈rho,T∈sigma)
+    {C : Clause V} (src : Track rho C) : Track sigma C := by
+  rcases src with h|⟨T,m,h⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨T,inc _ m,h⟩
+
+private theorem weakenTrack {rho : List (Clause V)} {C R : Clause V}
+    (ok : ∀ a, ClauseSat a C → ClauseSat a R) (source : Track rho C) : Track rho R := by
+  classical
+  by_cases t : SatAll R
+  · exact Or.inl t
+  have nt : ∃a,¬ClauseSat a R := by simpa [SatAll] using t
+  rcases source with full|⟨T,m,sub⟩
+  · exact False.elim (t (fun a => ok a (full a)))
+  · exact Or.inr ⟨T,m,ordinaryWeak nt (fun a h => ok a (up sub h))⟩
+
+theorem clearSites {F : Set (Clause V)} (R : Clause V) (ps : List V)
+    {rho : List (Clause V)} (der : IsDerivation F rho)
+    (head : Track rho (expand R ps))
+    (guards : ∀ p∈ps, Track rho (insert (p,false) R)) :
+    ∃ σ, IsDerivation F σ ∧ σ.length≤rho.length+ps.length ∧ (∀T∈rho,T∈σ) ∧ Track σ R := by
+  induction ps generalizing rho with
+  | nil => exact ⟨rho,der,by simp,fun _ h=>h,head⟩
+  | cons p ps ih =>
+    have g := guards p List.mem_cons_self
+    have sem : ∀ a, ClauseSat a (expand R (p::ps)) → ClauseSat a (insert (p,false) R) →
+        ClauseSat a (expand R ps) := by
+      intro a a1 a2
+      rcases (plusSat _ _ _ _).mp a1 with on|rest
+      · rcases (plusSat _ _ _ _).mp a2 with off|sat
+        · simp_all
+        · exact (expandSat _ _ _).mpr (Or.inl sat)
+      · exact rest
+    obtain ⟨tau,td,tl,ti,th⟩ := credit der head g sem
+    obtain ⟨sig,sd,sl,si,sh⟩ := ih td th (fun q hq => liftTrack ti (guards q (List.mem_cons_of_mem _ hq)))
+    exact ⟨sig,sd,by simp; omega,fun a ha => si a (ti a ha),sh⟩
+
+end Grant1796044499.Price
