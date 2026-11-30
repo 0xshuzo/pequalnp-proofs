@@ -1482,7 +1482,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'closures': 1, 'closure_filing': {'number': 98031, 'task': 'L-meta-99043', 'head': '11533a048654016713dd1287d7806422dea669d7'}}
+          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-115207', 'prs': []}, {'step': 'L-meta-114471', 'prs': []}]}
           
           if __name__ == '__main__':
               main()
