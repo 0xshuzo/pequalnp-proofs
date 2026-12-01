@@ -544,12 +544,200 @@ jobs:
                       p['base']['repo']['id'] == UPSTREAM_ID and p['base']['ref'] == 'main' and
                       p['title'] == c['task'] and p['user']['login'] == '0xshuzo']
               if len(hits) == 1:
+                  if c.get('kind') == 'value':
+                      number = hits[0]['number']
+                      detail = api(UPSTREAM_API + 'pulls/' + str(number))
+                      files = api(UPSTREAM_API + 'pulls/' + str(number) + '/files')
+                      verify_visible_pr(c,dict(task=c['task'],proof=c['sha'],pr=hits[0]['html_url']),detail,files)
                   print('VERIFIED_PR', c['task'], hits[0]['html_url'], c['sha'], flush=True)
                   return True
               return False
           
           
+          STAMP = re.compile('\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?Z (.*)')
+          VERDICT = re.compile('ACCEPTED \\(check\\): (PEqualNP\\.Outside\\.\\w+);.*')
+          MANIFEST_VERDICT = re.compile('ACCEPTED \\(check\\): (PEqualNP\\.Outside\\.\\w+); axioms \\[[^\\]\\r\\n]*\\]; kernel re-checked [0-9]+ constants of \\[[^\\r\\n]*')
+          def validate_value_manifest(lines, module, digest, needs_manifest):
+              messages = [match[1] for line in lines if (match := STAMP.fullmatch(line)) is not None]
+              accepted = [i for i,line in enumerate(messages) if line.startswith("ACCEPTED")]
+              if len(accepted) != 1 or any(line.startswith("REJECTED") for line in messages):
+                  raise ValueError("Missing or ambiguous checker acceptance")
+              at = accepted[0]
+              match = (MANIFEST_VERDICT if needs_manifest else VERDICT).fullmatch(messages[at])
+              target = "PEqualNP.Outside." + module
+              if not match or match[1] != target:
+                  raise ValueError("Checker accepted a different kind or module")
+              records = [i for i,line in enumerate(messages) if line.startswith("MANIFEST ")]
+              if not records and not needs_manifest:
+                  return
+              if records != [at-1]:
+                  raise ValueError("Expected one checker manifest immediately before acceptance")
+              try:
+                  def unique_fields(pairs):
+                      result = dict(pairs)
+                      if len(result) != len(pairs):
+                          raise ValueError("Duplicate checker manifest key")
+                      return result
+                  manifest = json.loads(messages[at-1][len("MANIFEST "):],object_pairs_hook=unique_fields)
+                  dependencies = manifest["rests_on"]
+                  if not isinstance(dependencies,list):
+                      raise ValueError("Invalid checker dependencies")
+                  matches = [item["sha256"] for item in dependencies if item["module"] == target]
+              except (KeyError, TypeError, json.JSONDecodeError) as error:
+                  raise ValueError("Invalid checker manifest") from error
+              if matches != [digest]:
+                  raise ValueError("Missing, duplicated, or mismatched candidate module digest")
+          
+          
+          def advisory_ref(base):
+              if not isinstance(base, str) or not re.fullmatch('[0-9a-f]{40}', base):
+                  raise ValueError('Invalid value advisory proof parent')
+              return 'pnp-value-' + base[:12] + '-own-pr'
+          
+          
+          def value_coordinates(c):
+              expected = {'task','leased_task','kind','grant','value','file','branch','sha','base','blob','run','ci_sha',
+                          'ci_attempt','sha256','statement_sha256','advisory_workflow_sha256','advisory','desk_prs','until'}
+              akeys = {'task','leased_task','proof','base_sha','head_ref','base_ref','advisory_ref','advisory_sha','base_pr','advisory_pr'}
+              if (not isinstance(c,dict) or set(c)!=expected or not isinstance(c['advisory'],dict) or set(c['advisory'])!=akeys or
+                      type(c['until']) is not int or c['until']<=0 or not isinstance(c['desk_prs'],list) or
+                      len(c['desk_prs'])>100 or any(type(n) is not int or n<1 for n in c['desk_prs'])):
+                  raise ValueError('Unexpected numeric value filing fields')
+              gid = c['task']
+              k = c['value']
+              grant = c['grant']
+              if (c['kind'] != 'value' or c['leased_task'] != gid or not isinstance(gid, str) or
+                      not re.fullmatch(r'L-[a-z]+-[0-9]+', gid) or type(k) is not int or not 0 <= k <= 9999 or
+                      not isinstance(grant, str) or not re.fullmatch(r'[1-9][0-9]{9}(?:\.[0-9]+)?', grant)):
+                  raise ValueError('Invalid original numeric value grant')
+              module = 'V_' + gid[2:].replace('-', '_') + '__k' + str(k)
+              if (c['file'] != 'lean/PEqualNP/Outside/' + module + '.lean' or
+                      c['branch'] != 'pnp/' + gid.lower() + '-g' + grant.split('.')[0] or
+                      c['ci_sha'] != c['sha'] or c['sha'] == c['base'] or
+                      not all(isinstance(c[key], str) and re.fullmatch(r'[0-9a-f]{40}', c[key]) for key in ('sha', 'base', 'blob')) or
+                      not all(isinstance(c[key], str) and re.fullmatch(r'[0-9a-f]{64}', c[key])
+                              for key in ('sha256', 'statement_sha256', 'advisory_workflow_sha256')) or
+                      not isinstance(c['run'], str) or not re.fullmatch(r'[1-9][0-9]*', c['run']) or
+                      type(c['ci_attempt']) is not int or c['ci_attempt'] < 1):
+                  raise ValueError('Value file, generation, checker or digest mismatch')
+              a = c['advisory']
+              if (a['task']!=gid or a['leased_task']!=gid or a['proof']!=c['sha'] or a['head_ref']!=c['branch'] or
+                      a['base_sha']!=c['base'] or a['base_ref']!='pnp-base-'+c['base'][:12] or a['advisory_ref']!=advisory_ref(c['base']) or
+                      not isinstance(a['advisory_sha'],str) or not re.fullmatch('[0-9a-f]{40}',a['advisory_sha']) or
+                      a['advisory_sha']==c['base'] or a['base_pr']==a['advisory_pr'] or
+                      any(type(a[key]) is not int or a[key]<1 for key in ('base_pr','advisory_pr'))):
+                  raise ValueError('Value receipt differs from the original grant or advisory base')
+              return module
+          
+          
+          def verify_value_run(c, run, jobs, log, get_pr):
+              """Verify the exact checker attempt, two fork PRs, pinned checkout and both digests."""
+              module = value_coordinates(c)
+              a = c['advisory']
+              if (advisory_attempt(run, c['run']) != c['ci_attempt'] or run['status'] != 'completed' or
+                      run['conclusion'] != 'success' or run.get('head_branch') != c['branch']):
+                  raise ValueError('Mismatched numeric value checker')
+              repo = '0xshuzo/pequalnp-proofs'
+              for key, ref_key, sha_key in [('base_pr', 'base_ref', 'base_sha'), ('advisory_pr', 'advisory_ref', 'advisory_sha')]:
+                  n = a[key]
+                  if type(n) is not int or n < 1:
+                      raise ValueError('Invalid fork PR number')
+                  pr = get_pr(n)
+                  if (pr['number'] != n or pr['commits'] != 1 or pr['changed_files'] != 1 or
+                          any((pr[side].get('repo') or {}).get('full_name') != repo for side in ('head', 'base')) or
+                          (pr['head']['ref'], pr['head']['sha']) != (c['branch'], c['sha']) or
+                          (pr['base']['ref'], pr['base']['sha']) != (a[ref_key], a[sha_key])):
+                      raise ValueError('Fork PR differs from numeric value receipt')
+              guard = 'The posted statement and the import rule'
+              checker = 'Run the checker'
+              successes = [j for j in jobs['jobs'] if j['name'] == 'check' and j['conclusion'] == 'success']
+              if len(successes) != 1:
+                  raise ValueError('Missing or ambiguous advisory job')
+              for step in (guard, checker):
+                  passed = [s for s in successes[0]['steps'] if s['name'] == step]
+                  if len(passed) != 1 or passed[0]['conclusion'] != 'success' or not all(passed[0].get(k) for k in ('started_at','completed_at')):
+                      raise ValueError('Value guard or checker did not run successfully')
+              verify_advisory_checkout(run, a, log)
+              named = [row.split('\t', 2) for row in log.splitlines()]
+              rows = [(step,line) for job,step,line in (r for r in named if len(r)==3) if job=='check']
+              marker = r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z VALUE_STATEMENT_SHA256 (.*)'
+              observed = [m[1] for step,line in rows if step==guard and (m:=re.fullmatch(marker,line))]
+              if observed != [c['statement_sha256']]:
+                  raise ValueError('Numeric statement digest missing or changed')
+              validate_value_manifest([line for step,line in rows if step==checker],module,c['sha256'],True)
+          
+          
+          def verify_proof_blob(c, raw):
+              if (not isinstance(raw, bytes) or not 0 < len(raw) <= 524288 or
+                      hashlib.sha256(raw).hexdigest() != c['sha256'] or
+                      hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest() != c['blob']):
+                  raise ValueError('Value source differs from its checked or committed bytes')
+          
+          
+          def verify_control(c, commit, workflow_bytes):
+              """Check that the advisory base is a one-file child with the prepared contents."""
+              a = c['advisory']
+              if (commit['sha'] != a['advisory_sha'] or [p['sha'] for p in commit['parents']] != [c['base']] or
+                      [(f['filename'],f['status']) for f in commit['files']] != [('.github/workflows/advisory.yml','modified')] or
+                      hashlib.sha256(workflow_bytes).hexdigest() != c['advisory_workflow_sha256'] or
+                      hashlib.sha1(b'blob ' + str(len(workflow_bytes)).encode() + b'\0' + workflow_bytes).hexdigest() != commit['files'][0]['sha']):
+                  raise ValueError('Fork value advisory is not the expected one-file derivative')
+          
+          
+          def verify_visible_pr(c, outcome, pr, files):
+              """Independent post-filing readback before marking the grant submitted."""
+              value_coordinates(c)
+              n = pr['number']
+              if (type(n) is not int or n <= 0 or outcome['task'] != c['task'] or outcome['proof'] != c['sha'] or
+                      outcome['pr'] != 'https://github.com/open-goat/pequalnp-proofs/pull/' + str(n) or
+                      not (pr['state'] == 'open' or pr.get('merged_at')) or pr['title'] != c['task'] or
+                      pr['user']['login'] != '0xshuzo' or pr['head']['repo']['full_name'] != '0xshuzo/pequalnp-proofs' or
+                      (pr['head']['ref'],pr['head']['sha']) != (c['branch'],c['sha']) or
+                      pr['base']['repo']['id'] != 1468025030 or pr['base']['ref'] != 'main' or
+                      pr['changed_files'] != 1 or pr['commits'] != 1 or
+                      [(f['filename'],f['status'],f['sha']) for f in files] != [(c['file'],'added',c['blob'])]):
+                  raise ValueError('Cannot confirm the filed numeric value PR')
+              return n
+          
+          
+          def foreign_value_proofs(c, related, lookup, files_for):
+              """Re-read a foreign standard or numeric claim at a stable head, irrespective of its k."""
+              stem=c['task'][2:].replace('-','_')
+              names=re.compile(r'lean/PEqualNP/Outside/(?:L_'+re.escape(stem)+r'|V_'+re.escape(stem)+r'__k(?:0|[1-9][0-9]{0,3}))\.lean')
+              foreign=[]
+              for n in sorted({r['number'] for r in related}):
+                  p=lookup(n)
+                  if p['number']!=n or p['base']['repo']['id']!=1468025030:raise ValueError('Unconfirmed competing PR identity')
+                  if p['state']!='open' or p['user']['login'].lower()=='0xshuzo' or p['base']['ref']!='main':continue
+                  head=p['head']['sha']
+                  if not re.fullmatch('[0-9a-f]{40}',head):raise ValueError('Missing competing proof head')
+                  files=files_for(n);latest=lookup(n)
+                  if any(p[k]!=latest[k] for k in ('number','state','head','base','user','changed_files')):
+                      raise ValueError('Competing proof changed during its file readback')
+                  if type(p['changed_files']) is not int or p['changed_files']<0 or len(files)!=min(2,p['changed_files']):
+                      raise ValueError('Incomplete competing proof file inventory')
+                  if p['changed_files']==1 and files[0]['status']=='added' and names.fullmatch(files[0]['filename']):
+                      foreign.append(n)
+              return foreign
+          
+          
+          def protected_value_ci(c):
+              """This function is embedded in the existing protected runner, never called locally."""
+              value_coordinates(c)
+              proof_file = api(FORK_API + 'git/blobs/' + c['blob'])
+              verify_proof_blob(c, base64.b64decode(proof_file['content']))
+              target = c['advisory']['advisory_sha']
+              commit = api(FORK_API + 'commits/' + target)
+              control = api(FORK_API + 'contents/.github/workflows/advisory.yml?ref=' + target)
+              verify_control(c, commit, base64.b64decode(control['content']))
+              run = api(FORK_API + 'actions/runs/' + c['run'])
+              attempt = advisory_attempt(run, c['run'])
+              jobs = api(FORK_API + 'actions/runs/' + c['run'] + f'/attempts/{attempt}/jobs?per_page=100')
+              log = advisory_log(c['run'], attempt, lambda args, timeout: gh(*args, timeout=timeout).stdout)
+              verify_value_run(c, run, jobs, log, lambda n: api(FORK_API + f'pulls/{n}'))
           def verify_ci(c):
+              if c['kind'] == 'value':
+                  return protected_value_ci(c)
               run = api(FORK_API + 'actions/runs/' + c['run'])
               require(run['head_sha'] == c['ci_sha'] and run['status'] == 'completed' and
                       run['conclusion'] == 'success', 'Fork checker run missing or changed')
@@ -781,7 +969,7 @@ jobs:
                   branches = {'pnp/w1-l-meta-2309-1795524722'}
               if re.fullmatch(r'pnp/'+re.escape(c['task'].lower())+r'-g[0-9]{10}',c['branch']):
                   branches.add(c['branch'])
-              require(c['kind'] in ('check', 'reduce') and re.fullmatch(r'L-[a-z]+-[0-9]+', c['task'])
+              require(c['kind'] in ('check', 'reduce', 'value') and re.fullmatch(r'L-[a-z]+-[0-9]+', c['task'])
                       and c['branch'] in branches and
                       re.fullmatch(r'[0-9a-f]{40}', c['sha']), 'Unsupported candidate')
               rows, related = current_prs(c)
@@ -832,6 +1020,17 @@ jobs:
               if c['leased_task'] != c['task']:
                   require(verified_live_pair(c), 'Paired desk postings changed')
               require(time.time() < c['until'], 'Lease confirmation expired')
+              if c['kind']=='value':
+                  rows,related=current_prs(c)
+                  if confirm(c,rows):return
+                  require(not rows and not any(p['state']=='open' and p['user']['login']=='0xshuzo' for p in related),'Own numeric PR already exists')
+                  final_open={p['number'] for p in related if p['state']=='open'}
+                  require(c['task'] not in HELD or not final_open,'Competing PR awaiting owner approval')
+                  check_competing_files(c,final_open-still_open)
+                  competing=foreign_value_proofs(c,related,lambda n:api(UPSTREAM_API+f'pulls/{n}'),lambda n:api(UPSTREAM_API+f'pulls/{n}/files?per_page=2'))
+                  print('TABLE_COMPETITION',json.dumps({'task':c['task'],'prs':competing}),flush=True)
+                  require(not competing,'Earlier open standard proof for this numeric truth table')
+                  require(api(branch_ref)['object']['sha']==c['sha'] and time.time()<c['until'],'Value fork head changed or lease confirmation expired')
               cmd = gh('pr', 'create', '--repo', UPSTREAM, '--base', 'main', '--head',
                        '0xshuzo:' + c['branch'], '--title', c['task'], '--body', '',
                        '--no-maintainer-edit', check=False)
@@ -1498,7 +1697,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'batch_association': '0a70cbd6a91f4440bf6c64ed7390091fb1e66873'}
+          CANDIDATE = {'task': 'L-meta-123879', 'leased_task': 'L-meta-123879', 'kind': 'value', 'grant': '1796161038.6234157', 'value': 10, 'file': 'lean/PEqualNP/Outside/V_meta_123879__k10.lean', 'branch': 'pnp/l-meta-123879-g1796161038', 'sha': 'a5a0334a1b76898b9c97920d0a8cbd2cf1137a71', 'base': 'f2a07253182bd00b97ebafd921f33d40c6c58365', 'blob': '09275c5b8005dd6e7b1617bfb0732c502cd0337b', 'run': '46751471497', 'ci_sha': 'a5a0334a1b76898b9c97920d0a8cbd2cf1137a71', 'ci_attempt': 1, 'sha256': '0ae752a4950b5b5c1dbdc459337a7e54a5fe4f366b338ab2d8a82cf9b8b8691b', 'statement_sha256': '33071df4eb109d28dbaf8d424e65b166632dceb6fdc99d75a436c567032781ac', 'advisory_workflow_sha256': '618fddc5c7a11a1638668f18d93504e8a899276cf98db7ab7a19619a3cebdd7f', 'advisory': {'task': 'L-meta-123879', 'leased_task': 'L-meta-123879', 'proof': 'a5a0334a1b76898b9c97920d0a8cbd2cf1137a71', 'base_pr': 643, 'advisory_pr': 644, 'head_ref': 'pnp/l-meta-123879-g1796161038', 'base_ref': 'pnp-base-f2a07253182b', 'base_sha': 'f2a07253182bd00b97ebafd921f33d40c6c58365', 'advisory_ref': 'pnp-value-f2a07253182b-own-pr', 'advisory_sha': 'e9b33b6804a345ce16cf55baadd418e41ac539b8'}, 'desk_prs': [], 'until': 1796162163}
           
           if __name__ == '__main__':
               main()
