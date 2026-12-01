@@ -490,8 +490,10 @@ jobs:
                       audit_limit(result.stderr, header)
                   if missing_ok and (re.match(r'^HTTP/\S+ 404\b', header) or '(HTTP 404)' in result.stderr):
                       return None
-                  overloaded_comparison = path.startswith(UPSTREAM_API + 'compare/') and '(HTTP 500)' in result.stderr
-                  if not overloaded_comparison and not re.search(r'HTTP (502|503|504)\b', result.stderr):
+                  diff_read = (path.startswith(UPSTREAM_API + 'compare/') or
+                               re.fullmatch(re.escape(UPSTREAM_API) + r'pulls/[1-9][0-9]*/files', path))
+                  overloaded_diff = diff_read and '(HTTP 500)' in result.stderr
+                  if not overloaded_diff and not re.search(r'HTTP (502|503|504)\b', result.stderr):
                       break
               raise SystemExit(result.stderr.strip() or 'GitHub API failed')
           
@@ -1483,7 +1485,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'advisory': {'task': 'L-meta-120566', 'leased_task': 'L-meta-120566', 'proof': 'aae451cc31184bb60356a264602424809e06760e', 'head_ref': 'pnp/l-meta-120566-g1796153865', 'base_pr': 624, 'advisory_pr': 625, 'base_ref': 'pnp-base-34ea88948d2c', 'base_sha': '34ea88948d2c56cb28a76d0fa76feef0cad467ac', 'advisory_ref': 'pnp-advisory-34ea88948d2c-own-pr', 'advisory_sha': '3e645325ffc0338f94d990996ff2956b196a3109'}, 'ci_attempt': 1, 'task': 'L-meta-120566', 'defer_competing_table': False, 'leased_task': 'L-meta-120566', 'file': 'lean/PEqualNP/Outside/L_meta_120566.lean', 'branch': 'pnp/l-meta-120566-g1796153865', 'kind': 'check', 'run': '46728808849', 'ci_sha': 'aae451cc31184bb60356a264602424809e06760e', 'desk_prs': [], 'sha': 'aae451cc31184bb60356a264602424809e06760e', 'base': '34ea88948d2c56cb28a76d0fa76feef0cad467ac', 'blob': '724abd636beae455f7bd032523a4e60d50f43378', 'statement': 'ba531f23c04ccac2046b5ab0fbfb05f7fc773927a6c3c8b3422b3b469db48af5', 'until': 1796154806}
+          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-123185', 'prs': []}]}
           
           if __name__ == '__main__':
               main()
