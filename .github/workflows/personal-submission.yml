@@ -1391,7 +1391,7 @@ jobs:
           def fork_refs_in_upstream_prs(branches_to_check=(), standard_heads=None):
               if standard_heads is not None:
                   require(not branches_to_check and isinstance(standard_heads, dict) and 1 <= len(standard_heads) <= 12
-                          and all(re.fullmatch(r'pnp-base-[a-f0-9]{12}|pnp-advisory-[a-f0-9]{12}-(?:own-pr|desk12m)', ref)
+                          and all(re.fullmatch(r'pnp-base-[a-f0-9]{12}|pnp-advisory-[a-f0-9]{12}-(?:own-pr|desk12m)|pnp-value-[a-f0-9]{12}-own-pr', ref)
                                   and re.fullmatch('[a-f0-9]{40}', sha) for ref, sha in standard_heads.items()),
                           'Invalid standard base coverage')
                   return standard_protection(standard_heads)
@@ -1485,7 +1485,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-165fc38b1b81': '165fc38b1b81a92bbb4da91b13235f0f12aa059e'}}
+          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-123879', 'prs': []}]}
           
           if __name__ == '__main__':
               main()
