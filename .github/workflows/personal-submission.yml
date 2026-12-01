@@ -1461,6 +1461,19 @@ jobs:
                           'pnp-base-c5e6f4324f0e',
                           'pnp/l-meta-52458-g1795894531',
                       ))
+                  if CANDIDATE=={'batch_association':'0a70cbd6a91f4440bf6c64ed7390091fb1e66873'}:
+                      h=CANDIDATE['batch_association']
+                      for repo_for_lookup in (UPSTREAM,'grayboywilliams/pequalnp-proofs'):
+                          rows=api('repos/'+repo_for_lookup+'/commits/'+h+'/pulls?per_page=100')
+                          require(isinstance(rows,list) and len(rows)<100,'Incomplete batch commit association')
+                          print('BATCH_ASSOCIATION',json.dumps({'repository':repo_for_lookup,'sha':h,'direct_prs':[p['html_url'] for p in rows]}),flush=True)
+                      for number in (130625,130680,133569):
+                          p=api(UPSTREAM_API+'pulls/'+str(number));require(p['base']['repo']['id']==UPSTREAM_ID and p['user']['login']=='0xshuzo','Wrong batch source')
+                          comments=api(UPSTREAM_API+'issues/'+str(number)+'/comments?per_page=100')
+                          require(len(comments)<100,'Incomplete closure discussion')
+                          landers=[dict(id=z['id'],url=z['html_url'],body=z['body'][:1300]) for z in comments if z['user']['login'] in ('github-actions[bot]','pequalnp','open-goat') and any(w in z['body'].lower() for w in ('landed','our commit','accepted','already on main','closed'))]
+                          print('BATCH_SOURCE',json.dumps(dict(number=number,state=p['state'],merged=p['merged'],closed=p['closed_at'],sha=p['head']['sha'],comments=landers)),flush=True)
+                      return
                   if 'native_input_refs' in CANDIDATE:
                       require(CANDIDATE=={'native_input_refs':'20261129-19'}, 'Unexpected native cohort selection')
                       return named_fork_refs(NATIVE_INPUT_REFS_20261129)
@@ -1485,7 +1498,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-123879', 'prs': []}]}
+          CANDIDATE = {'batch_association': '0a70cbd6a91f4440bf6c64ed7390091fb1e66873'}
           
           if __name__ == '__main__':
               main()
