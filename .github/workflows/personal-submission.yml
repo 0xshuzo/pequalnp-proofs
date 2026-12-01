@@ -1536,7 +1536,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'closures': 1, 'closure_filing': {'number': 134303, 'task': 'L-meta-121892', 'head': '488793a71f81b71f19093fe3b1fc2ed5eea74d19'}}
+          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-e6d3b4a2970b', 'pnp/verify-lemmas-e6c85165f5ad', 'pnp/verify-lemmas-e6cba4517bc9', 'pnp/verify-lemmas-e6d78b388e70', 'pnp/verify-lemmas-e6db23d473ed', 'pnp/verify-lemmas-e6eed5eb25f0', 'pnp/verify-lemmas-e6ef7b5c453d', 'pnp/verify-lemmas-e6f69a2c2ef9']}
           
           if __name__ == '__main__':
               main()
