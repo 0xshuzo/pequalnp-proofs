@@ -704,6 +704,13 @@ jobs:
               """Re-read a foreign standard or numeric claim at a stable head, irrespective of its k."""
               stem=c['task'][2:].replace('-','_')
               names=re.compile(r'lean/PEqualNP/Outside/(?:L_'+re.escape(stem)+r'|V_'+re.escape(stem)+r'__k(?:0|[1-9][0-9]{0,3}))\.lean')
+              def identity(pull):
+                  head,base=pull['head'],pull['base']
+                  ids=(pull['id'],pull['user']['id'],(head.get('repo') or {}).get('id'),base['repo']['id'])
+                  if any(type(value) is not int or value<=0 for value in ids):
+                      raise ValueError('Missing competing proof identity')
+                  return (ids,pull['number'],pull['state'],head['ref'],head['sha'],base['ref'],pull['changed_files'])
+          
               foreign=[]
               for n in sorted({r['number'] for r in related}):
                   p=lookup(n)
@@ -711,8 +718,9 @@ jobs:
                   if p['state']!='open' or p['user']['login'].lower()=='0xshuzo' or p['base']['ref']!='main':continue
                   head=p['head']['sha']
                   if not re.fullmatch('[0-9a-f]{40}',head):raise ValueError('Missing competing proof head')
+                  before=identity(p)
                   files=files_for(n);latest=lookup(n)
-                  if any(p[k]!=latest[k] for k in ('number','state','head','base','user','changed_files')):
+                  if before!=identity(latest):
                       raise ValueError('Competing proof changed during its file readback')
                   if type(p['changed_files']) is not int or p['changed_files']<0 or len(files)!=min(2,p['changed_files']):
                       raise ValueError('Incomplete competing proof file inventory')
@@ -1660,19 +1668,6 @@ jobs:
                           'pnp-base-c5e6f4324f0e',
                           'pnp/l-meta-52458-g1795894531',
                       ))
-                  if CANDIDATE=={'batch_association':'0a70cbd6a91f4440bf6c64ed7390091fb1e66873'}:
-                      h=CANDIDATE['batch_association']
-                      for repo_for_lookup in (UPSTREAM,'grayboywilliams/pequalnp-proofs'):
-                          rows=api('repos/'+repo_for_lookup+'/commits/'+h+'/pulls?per_page=100')
-                          require(isinstance(rows,list) and len(rows)<100,'Incomplete batch commit association')
-                          print('BATCH_ASSOCIATION',json.dumps({'repository':repo_for_lookup,'sha':h,'direct_prs':[p['html_url'] for p in rows]}),flush=True)
-                      for number in (130625,130680,133569):
-                          p=api(UPSTREAM_API+'pulls/'+str(number));require(p['base']['repo']['id']==UPSTREAM_ID and p['user']['login']=='0xshuzo','Wrong batch source')
-                          comments=api(UPSTREAM_API+'issues/'+str(number)+'/comments?per_page=100')
-                          require(len(comments)<100,'Incomplete closure discussion')
-                          landers=[dict(id=z['id'],url=z['html_url'],body=z['body'][:1300]) for z in comments if z['user']['login'] in ('github-actions[bot]','pequalnp','open-goat') and any(w in z['body'].lower() for w in ('landed','our commit','accepted','already on main','closed'))]
-                          print('BATCH_SOURCE',json.dumps(dict(number=number,state=p['state'],merged=p['merged'],closed=p['closed_at'],sha=p['head']['sha'],comments=landers)),flush=True)
-                      return
                   if 'native_input_refs' in CANDIDATE:
                       require(CANDIDATE=={'native_input_refs':'20261129-19'}, 'Unexpected native cohort selection')
                       return named_fork_refs(NATIVE_INPUT_REFS_20261129)
@@ -1697,7 +1692,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'task': 'L-meta-123879', 'leased_task': 'L-meta-123879', 'kind': 'value', 'grant': '1796161038.6234157', 'value': 10, 'file': 'lean/PEqualNP/Outside/V_meta_123879__k10.lean', 'branch': 'pnp/l-meta-123879-g1796161038', 'sha': 'a5a0334a1b76898b9c97920d0a8cbd2cf1137a71', 'base': 'f2a07253182bd00b97ebafd921f33d40c6c58365', 'blob': '09275c5b8005dd6e7b1617bfb0732c502cd0337b', 'run': '46751471497', 'ci_sha': 'a5a0334a1b76898b9c97920d0a8cbd2cf1137a71', 'ci_attempt': 1, 'sha256': '0ae752a4950b5b5c1dbdc459337a7e54a5fe4f366b338ab2d8a82cf9b8b8691b', 'statement_sha256': '33071df4eb109d28dbaf8d424e65b166632dceb6fdc99d75a436c567032781ac', 'advisory_workflow_sha256': '618fddc5c7a11a1638668f18d93504e8a899276cf98db7ab7a19619a3cebdd7f', 'advisory': {'task': 'L-meta-123879', 'leased_task': 'L-meta-123879', 'proof': 'a5a0334a1b76898b9c97920d0a8cbd2cf1137a71', 'base_pr': 643, 'advisory_pr': 644, 'head_ref': 'pnp/l-meta-123879-g1796161038', 'base_ref': 'pnp-base-f2a07253182b', 'base_sha': 'f2a07253182bd00b97ebafd921f33d40c6c58365', 'advisory_ref': 'pnp-value-f2a07253182b-own-pr', 'advisory_sha': 'e9b33b6804a345ce16cf55baadd418e41ac539b8'}, 'desk_prs': [], 'until': 1796162163}
+          CANDIDATE = {'task': 'L-meta-123879', 'leased_task': 'L-meta-123879', 'kind': 'value', 'grant': '1796161038.6234157', 'value': 10, 'file': 'lean/PEqualNP/Outside/V_meta_123879__k10.lean', 'branch': 'pnp/l-meta-123879-g1796161038', 'sha': 'a5a0334a1b76898b9c97920d0a8cbd2cf1137a71', 'base': 'f2a07253182bd00b97ebafd921f33d40c6c58365', 'blob': '09275c5b8005dd6e7b1617bfb0732c502cd0337b', 'run': '46751471497', 'ci_sha': 'a5a0334a1b76898b9c97920d0a8cbd2cf1137a71', 'ci_attempt': 1, 'sha256': '0ae752a4950b5b5c1dbdc459337a7e54a5fe4f366b338ab2d8a82cf9b8b8691b', 'statement_sha256': '33071df4eb109d28dbaf8d424e65b166632dceb6fdc99d75a436c567032781ac', 'advisory_workflow_sha256': '618fddc5c7a11a1638668f18d93504e8a899276cf98db7ab7a19619a3cebdd7f', 'advisory': {'task': 'L-meta-123879', 'leased_task': 'L-meta-123879', 'proof': 'a5a0334a1b76898b9c97920d0a8cbd2cf1137a71', 'base_pr': 643, 'advisory_pr': 644, 'head_ref': 'pnp/l-meta-123879-g1796161038', 'base_ref': 'pnp-base-f2a07253182b', 'base_sha': 'f2a07253182bd00b97ebafd921f33d40c6c58365', 'advisory_ref': 'pnp-value-f2a07253182b-own-pr', 'advisory_sha': 'e9b33b6804a345ce16cf55baadd418e41ac539b8'}, 'desk_prs': [], 'until': 1796162283}
           
           if __name__ == '__main__':
               main()
