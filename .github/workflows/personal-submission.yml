@@ -1536,7 +1536,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'closures': 1, 'closure_filing': {'number': 129927, 'task': 'L-meta-119418', 'head': 'e942ee9dcd904d9bbb662616870bc27af93ee23f'}}
+          CANDIDATE = {'closures': 1, 'closure_filing': {'number': 130906, 'task': 'L-meta-120502', 'head': 'fb867d1b0dad2f65a8d237cc1b18b0f83e085f71'}}
           
           if __name__ == '__main__':
               main()
