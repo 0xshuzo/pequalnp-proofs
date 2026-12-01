@@ -549,7 +549,7 @@ jobs:
           
           
           def foreign_standard_prs(c, related):
-              if c['task'] in ('L-meta-123824', 'L-meta-123838', 'L-meta-123883', 'L-meta-123942', 'L-meta-123975'):
+              if c['task'] in ('L-meta-123838',):
                   foreign = foreign_value_proofs(c, related, lambda n: api(UPSTREAM_API + f'pulls/{n}'),
                                                lambda n: api(UPSTREAM_API + f'pulls/{n}/files?per_page=2'))
                   print('TABLE_COMPETITION', json.dumps({'task': c['task'], 'prs': foreign, 'value_paths': True}), flush=True)
@@ -1570,7 +1570,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-123824', 'prs': []}, {'step': 'L-meta-123838', 'prs': []}, {'step': 'L-meta-123942', 'prs': []}, {'step': 'L-meta-123975', 'prs': []}, {'step': 'L-meta-123883', 'prs': []}]}
+          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-123838', 'prs': []}]}
           
           if __name__ == '__main__':
               main()
