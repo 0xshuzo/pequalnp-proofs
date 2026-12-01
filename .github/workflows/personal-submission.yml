@@ -1536,7 +1536,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-1b33bb952776': '1b33bb9527761844d326c34d1f3e35a2bf73c4f8'}}
+          CANDIDATE = {'closures': 1, 'closure_filing': {'number': 134428, 'task': 'L-meta-121444', 'head': '5092fb9e14f17aa01bda637123627ad4faf4d97b'}}
           
           if __name__ == '__main__':
               main()
