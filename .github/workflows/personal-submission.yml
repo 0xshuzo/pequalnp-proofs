@@ -1485,7 +1485,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'closures': 1, 'closure_filing': {'number': 129354, 'task': 'L-lib-4638', 'head': '748383ab3ed6bff5a7d2ccdd02647085a2ebdbc0'}}
+          CANDIDATE = {'filing_times': [{'our': 129354, 'winner': 128140, 'task': 'L-lib-4638'}]}
           
           if __name__ == '__main__':
               main()
