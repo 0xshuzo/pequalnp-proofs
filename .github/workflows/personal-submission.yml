@@ -1482,7 +1482,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-0815b29b2bae': '0815b29b2bae02a2b36f3d685b38946ebd2be924'}}
+          CANDIDATE = {'advisory': {'task': 'L-lib-5092', 'leased_task': 'L-lib-5092', 'proof': '9a0272de5b392991f2d113a684d0e6f4bd866f23', 'head_ref': 'pnp/l-lib-5092-resume', 'base_pr': 595, 'advisory_pr': 596, 'base_ref': 'pnp-base-b79cc668e187', 'base_sha': 'b79cc668e1879802959ef4d1bffb9fb5b38434e0', 'advisory_ref': 'pnp-advisory-b79cc668e187-own-pr', 'advisory_sha': 'e240aa2dd44e9ea0a927a6249ea77fca5a16dc7d'}, 'ci_attempt': 1, 'task': 'L-lib-5092', 'defer_competing_table': False, 'leased_task': 'L-lib-5092', 'file': 'lean/PEqualNP/Outside/L_lib_5092.lean', 'branch': 'pnp/l-lib-5092-resume', 'kind': 'check', 'run': '46692367855', 'ci_sha': '9a0272de5b392991f2d113a684d0e6f4bd866f23', 'desk_prs': [], 'sha': '9a0272de5b392991f2d113a684d0e6f4bd866f23', 'base': 'b79cc668e1879802959ef4d1bffb9fb5b38434e0', 'blob': '96cbe715fdc2ba69910a0d37aedc48a217ffe35c', 'statement': '2db7095a983782f7918dd6ae5f71e944dc56c6f4597836facbc3a18272866a8a', 'until': 1796143440}
           
           if __name__ == '__main__':
               main()
