@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - module: L_pcx_551
-            head: 926af4870e18605f9d1f5df2ba04222032199cad
-            base: 8d8ed0e37b4dc4bb1a8be7f84ba1c8ae824f6165
+          - module: L_gct_137
+            head: ca695ca02572dce86393dc3e9006665ecc299c1f
+            base: 70661bcee8c59822549f877cbca3157999c56bd8
     env:
       PROOF_HEAD: ${{ matrix.head }}
       BASE_HEAD: ${{ matrix.base }}
