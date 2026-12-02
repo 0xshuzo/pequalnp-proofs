@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - module: L_lib_2549
-            head: 96b24b72f2ec1b4bde6616a8d0ca39d7eb06e7be
-            base: 23a67daff829a8e2e5bcad595afbd71e40345bb9
+          - module: L_lib_7415
+            head: cee6d099f7930dd9956203b31bad0460337a0d07
+            base: c7a5945aaf3cdd06ccdee5ea7f60800daf7acc61
     env:
       PROOF_HEAD: ${{ matrix.head }}
       BASE_HEAD: ${{ matrix.base }}
