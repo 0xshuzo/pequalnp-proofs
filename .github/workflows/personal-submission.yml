@@ -1540,7 +1540,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'advisory': {'task': 'L-meta-131248', 'leased_task': 'L-meta-131248', 'proof': '86d0f07d1b3404595191e6601d62cc3ec294b5db', 'head_ref': 'pnp/l-meta-131248-g1796254816', 'base_pr': 691, 'advisory_pr': 692, 'base_ref': 'pnp-base-5c6833106c54', 'base_sha': '5c6833106c5440d706e37d239df887e6b6f97f03', 'advisory_ref': 'pnp-advisory-5c6833106c54-own-pr', 'advisory_sha': '830b4eac63a7feccf32a4e620aacb353403647cf'}, 'ci_attempt': 1, 'task': 'L-meta-131248', 'defer_competing_table': True, 'leased_task': 'L-meta-131248', 'file': 'lean/PEqualNP/Outside/L_meta_131248.lean', 'branch': 'pnp/l-meta-131248-g1796254816', 'kind': 'check', 'run': '46997228446', 'ci_sha': '86d0f07d1b3404595191e6601d62cc3ec294b5db', 'desk_prs': [146994], 'sha': '86d0f07d1b3404595191e6601d62cc3ec294b5db', 'base': '5c6833106c5440d706e37d239df887e6b6f97f03', 'blob': 'b30213db6fcb1d317094a20e88c0aefa68cd01c7', 'statement': '1ede016de5f0968e04061d76b7e3ae9ade9e728050d2f92b6504888284b2c5c6', 'until': 1796255843}
+          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-131248', 'prs': [146994]}]}
           
           if __name__ == '__main__':
               main()
