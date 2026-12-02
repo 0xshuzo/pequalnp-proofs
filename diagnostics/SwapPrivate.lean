@@ -1,0 +1,346 @@
+import PEqualNP.Defs
+namespace PEqualNP.Outside.L_pcx_119.PrivatePath
+open PEqualNP.ProofComplexity
+variable {V : Type} [DecidableEq V]
+abbrev Form (V : Type) := Finset V
+def bit (a : V → Bool) (f : Form V) : Bool := decide (Odd (f.filter (fun v => a v=true)).card)
+theorem equation (a : V → Bool) (f : Form V) (v : Bool) : LinEqSat a (f,v) ↔ bit a f = v := by
+  cases v <;> simp [LinEqSat,bit]
+
+inductive Trail (F : Set (LinClause V)) (a : V → Bool) :
+    List (LinClause V) → LinClause V → LinClause V → List (Form V) → Prop where
+  | source {π C} (raw : C∈F) : Trail F a (C::π) C C []
+  | skip {π C D Z Q} (h : Trail F a π C Z Q) : Trail F a (D::π) C Z Q
+  | weak {π C D Z Q} (cp : C∈π) (w : ∀ b, LinClauseSat b C → LinClauseSat b D)
+      (h : Trail F a π C Z Q) : Trail F a (D::π) D Z Q
+  | first {π C D Z Q f} (cp : C∈π) (dp : D∈π) (hf : (f,false)∈C) (ht : (f,true)∈D)
+      (pick : bit a f = true) (h : Trail F a π C Z Q) :
+      Trail F a ((C.erase (f,false) ∪ D.erase (f,true))::π) (C.erase (f,false) ∪ D.erase (f,true)) Z (f::Q)
+  | second {π C D Z Q f} (cp : C∈π) (dp : D∈π) (hf : (f,false)∈C) (ht : (f,true)∈D)
+      (pick : bit a f = false) (h : Trail F a π D Z Q) :
+      Trail F a ((C.erase (f,false) ∪ D.erase (f,true))::π) (C.erase (f,false) ∪ D.erase (f,true)) Z (f::Q)
+
+theorem choose_trail {F : Set (LinClause V)} {π : List (LinClause V)} (a : V → Bool)
+    (der : IsLinDerivation F π) : ∀ C∈π, ∃ Z∈F, ∃ Q, Trail F a π C Z Q := by
+  induction der with
+  | nil => simp
+  | ax old hc ih =>
+    intro d hd
+    rcases List.mem_cons.mp hd with rfl|prior
+    · exact ⟨_,hc,[],.source hc⟩
+    · obtain ⟨z,hz,q,h⟩ := ih _ prior
+      exact ⟨z,hz,q,.skip h⟩
+  | weak old parent w ih =>
+    intro d hd
+    rcases List.mem_cons.mp hd with rfl|prior
+    · obtain ⟨z,hz,q,h⟩ := ih _ parent
+      exact ⟨z,hz,q,.weak parent w h⟩
+    · obtain ⟨z,hz,q,h⟩ := ih _ prior
+      exact ⟨z,hz,q,.skip h⟩
+  | res old left right step ih =>
+    intro d hd
+    rcases List.mem_cons.mp hd with rfl|prior
+    · obtain ⟨f,hf,ht,rfl⟩ := step
+      cases pick : bit a f with
+      | false =>
+        obtain ⟨z,hz,q,h⟩ := ih _ right
+        exact ⟨z,hz,f::q,.second left right hf ht pick h⟩
+      | true =>
+        obtain ⟨z,hz,q,h⟩ := ih _ left
+        exact ⟨z,hz,f::q,.first left right hf ht pick h⟩
+    · obtain ⟨z,hz,q,h⟩ := ih _ prior
+      exact ⟨z,hz,q,.skip h⟩
+
+theorem stable {F : Set (LinClause V)} {π : List (LinClause V)} {C Z Q} {a b : V → Bool}
+    (path : Trail F a π C Z Q) (same : ∀ f∈Q, bit b f = bit a f)
+    (off : ¬LinClauseSat b C) : ¬LinClauseSat b Z := by
+  induction path with
+  | source raw => exact off
+  | skip h ih => exact ih same off
+  | weak cp w h ih => exact ih same (fun pos => off (w b pos))
+  | @first π C D Z Q f cp dp hf ht pick h ih =>
+    apply ih (fun q hq => same q (List.mem_cons_of_mem _ hq))
+    rintro ⟨l,hl,sat⟩
+    have ne : l ≠ (f,false) := by
+      intro eq
+      subst l
+      have yes := (equation b f false).mp sat
+      rw [same _ (List.mem_cons_self ..),pick] at yes
+      contradiction
+    exact off ⟨l,Finset.mem_union_left _ (Finset.mem_erase.mpr ⟨ne,hl⟩),sat⟩
+  | @second π C D Z Q f cp dp hf ht pick h ih =>
+    apply ih (fun q hq => same q (List.mem_cons_of_mem _ hq))
+    rintro ⟨l,hl,sat⟩
+    have ne : l ≠ (f,true) := by
+      intro eq
+      subst l
+      have yes := (equation b f true).mp sat
+      rw [same _ (List.mem_cons_self ..),pick] at yes
+      contradiction
+    exact off ⟨l,Finset.mem_union_right _ (Finset.mem_erase.mpr ⟨ne,hl⟩),sat⟩
+
+theorem singleton_sat (a : V → Bool) (v : V) (s : Bool) :
+    LinEqSat a ({v}, s) ↔ a v = s := by
+  cases hv : a v <;> cases s <;> simp [LinEqSat, Finset.filter_singleton, hv]
+theorem linear_iff (a : V → Bool) (C : Clause V) :
+    LinClauseSat a (linOfClause C) ↔ ClauseSat a C := by
+  simp only [LinClauseSat, linOfClause, Finset.mem_image, ClauseSat]
+  constructor
+  · rintro ⟨q, ⟨⟨v,s⟩, hs, rfl⟩, hq⟩
+    exact ⟨(v,s), hs, (singleton_sat _ _ _).1 hq⟩
+  · rintro ⟨⟨v,s⟩, hs, hv⟩
+    exact ⟨({v},s), ⟨(v,s), hs, rfl⟩, (singleton_sat _ _ _).2 hv⟩
+
+theorem private_path {F : Set (Clause V)} {π : List (LinClause V)} (refute : IsLinRefutation F π)
+    (a : V → Bool) (A : Clause V) (only : ∀ C∈F, ¬ClauseSat a C → C=A) :
+    ∃ Q, Trail (linOfClause '' F) a π ∅ (linOfClause A) Q ∧
+      ∀ b : V→Bool, (∀ f∈Q, bit b f = bit a f) → ¬ClauseSat b A := by
+  obtain ⟨Z,hZ,Q,path⟩ := choose_trail a refute.1 ∅ refute.2
+  obtain ⟨C,hC,rfl⟩ := hZ
+  have empty (b : V→Bool) : ¬LinClauseSat b (∅ : LinClause V) := by simp [LinClauseSat]
+  have no := stable path (fun f _ => rfl) (empty a)
+  have eq := only C hC (fun hc => no ((linear_iff _ _).mpr hc))
+  subst C
+  exact ⟨Q,path,fun b hb yes => stable path hb (empty b) ((linear_iff _ _).mpr yes)⟩
+
+theorem distinguish {F : Set (Clause V)} {π : List (LinClause V)} (refute : IsLinRefutation F π)
+    (a : V → Bool) (A : Clause V) (only : ∀ C∈F, ¬ClauseSat a C → C=A) :
+    ∃ Q, Trail (linOfClause '' F) a π ∅ (linOfClause A) Q ∧
+      ∀ b : V→Bool, ClauseSat b A → ∃ f∈Q, bit b f ≠ bit a f := by
+  obtain ⟨Q,h,imp⟩ := private_path refute a A only
+  refine ⟨Q,h,?_⟩
+  intro b yes
+  by_contra! same
+  exact imp b same yes
+end PEqualNP.Outside.L_pcx_119.PrivatePath
+namespace PEqualNP.Outside.L_pcx_119.PrivatePath
+open PEqualNP.ProofComplexity
+variable {V : Type} [DecidableEq V]
+def toggle (a b : V → Bool) : V→Bool := fun i => a i ^^ b i
+theorem insert_bit {i : V} {s : Finset V} (hi : i ∉ s) (a : V→Bool) :
+    bit a (insert i s) = (a i ^^ bit a s) := by
+  unfold bit
+  rw [Finset.filter_insert]
+  cases h : a i with
+  | false => simp [h]
+  | true =>
+    have hn : i ∉ s.filter (fun v => a v=true) := fun hm => hi (Finset.mem_filter.mp hm).1
+    rw [if_pos rfl,Finset.card_insert_of_notMem hn]
+    simp only [Nat.odd_add_one,decide_not,Bool.true_xor]
+theorem toggle_bit (a b : V→Bool) (s : Finset V) :
+    bit (toggle a b) s = (bit a s ^^ bit b s) := by
+  induction s using Finset.induction_on with
+  | empty => simp [bit]
+  | @insert i s hi ih =>
+    rw [insert_bit hi,insert_bit hi,insert_bit hi,ih]
+    simp only [toggle]
+    cases a i <;> cases b i <;> cases bit a s <;> cases bit b s <;> rfl
+theorem xor_changes {a b : Bool} (h : (a ^^ b) ≠ a) : b=true := by
+  cases a <;> cases b <;> simp_all
+theorem two_signatures {I : Type} (Q : List I) (u v : I → Bool)
+    (hu : ∃ f∈Q, u f=true) (hv : ∃ f∈Q, v f=true) (hm : ∃ f∈Q, u f ≠ v f) :
+    ∃ f∈Q, ∃ g∈Q, (u f,v f) ≠ (false,false) ∧ (u g,v g) ≠ (false,false) ∧
+      (u f,v f) ≠ (u g,v g) := by
+  obtain ⟨f,hf,uf⟩ := hu
+  obtain ⟨g,hg,vg⟩ := hv
+  obtain ⟨t,ht,ut⟩ := hm
+  by_cases eq : (u f,v f)=(u g,v g)
+  · have vf : v f=true := (congrArg Prod.snd eq).trans vg
+    refine ⟨f,hf,t,ht,by simp [uf],?_,?_⟩
+    · intro same
+      exact ut ((congrArg Prod.fst same).trans (congrArg Prod.snd same).symm)
+    · intro same
+      exact ut ((congrArg Prod.fst same).symm.trans (uf.trans (vf.symm.trans (congrArg Prod.snd same))))
+  · exact ⟨f,hf,g,hg,by simp [uf],by simp [vg],eq⟩
+
+theorem plane_path {F : Set (Clause V)} {π : List (LinClause V)} (refute : IsLinRefutation F π)
+    (a u v : V → Bool) (A : Clause V) (only : ∀ C∈F, ¬ClauseSat a C → C=A)
+    (h1 : ClauseSat (toggle a u) A) (h2 : ClauseSat (toggle a v) A)
+    (h3 : ClauseSat (toggle a (toggle u v)) A) :
+    ∃ Q, Trail (linOfClause '' F) a π ∅ (linOfClause A) Q ∧
+      ∃ f∈Q, ∃ g∈Q, (bit u f,bit v f) ≠ (false,false) ∧
+        (bit u g,bit v g) ≠ (false,false) ∧ (bit u f,bit v f) ≠ (bit u g,bit v g) := by
+  obtain ⟨Q,path,esc⟩ := distinguish refute a A only
+  refine ⟨Q,path,two_signatures Q (bit u) (bit v) ?_ ?_ ?_⟩
+  · obtain ⟨f,hf,ne⟩ := esc _ h1
+    rw [toggle_bit] at ne
+    exact ⟨f,hf,xor_changes ne⟩
+  · obtain ⟨f,hf,ne⟩ := esc _ h2
+    rw [toggle_bit] at ne
+    exact ⟨f,hf,xor_changes ne⟩
+  · obtain ⟨f,hf,ne⟩ := esc _ h3
+    rw [toggle_bit,toggle_bit] at ne
+    refine ⟨f,hf,?_⟩
+    intro same
+    rw [same] at ne
+    cases bit a f <;> cases bit v f <;> simp_all
+
+abbrev Cell := Fin 4 × Fin 3
+abbrev Label := Fin 22
+def raws : Array (Clause Cell) := #[{((0,0),true),((0,1),true),((0,2),true)},
+{((1,0),true),((1,1),true),((1,2),true)},
+{((2,0),true),((2,1),true),((2,2),true)},
+{((3,0),true),((3,1),true),((3,2),true)},
+{((0,0),false),((1,0),false)},
+{((0,0),false),((2,0),false)},
+{((1,0),false),((2,0),false)},
+{((0,0),false),((3,0),false)},
+{((1,0),false),((3,0),false)},
+{((2,0),false),((3,0),false)},
+{((0,1),false),((1,1),false)},
+{((0,1),false),((2,1),false)},
+{((1,1),false),((2,1),false)},
+{((0,1),false),((3,1),false)},
+{((1,1),false),((3,1),false)},
+{((2,1),false),((3,1),false)},
+{((0,2),false),((1,2),false)},
+{((0,2),false),((2,2),false)},
+{((1,2),false),((2,2),false)},
+{((0,2),false),((3,2),false)},
+{((1,2),false),((3,2),false)},
+{((2,2),false),((3,2),false)}]
+def sample : Array Nat := #[672, 644, 532, 84, 1289, 1121, 1100, 673, 652, 596, 786, 674, 660, 1122, 1108, 1164, 676, 788, 802, 2132, 2146, 2314]
+def one : Array Nat := #[2565, 2600, 2880, 2565, 2565, 2565, 2600, 2565, 2565, 2565, 3078, 3078, 3120, 3078, 3078, 3078, 2565, 2565, 2600, 2565, 2565, 2565]
+def two : Array Nat := #[3078, 3120, 3456, 3078, 2600, 2880, 2880, 2600, 2600, 2880, 3120, 3456, 3456, 3120, 3120, 3456, 2600, 2880, 2880, 2600, 2600, 2880]
+def cutForms : Array (Finset Cell) := #[∅,
+{(0,0),(0,1),(0,2)},
+{(1,0),(1,1),(1,2)},
+{(0,0),(0,1),(0,2),(1,0),(1,1),(1,2)},
+{(2,0),(2,1),(2,2)},
+{(0,0),(0,1),(0,2),(2,0),(2,1),(2,2)},
+{(1,0),(1,1),(1,2),(2,0),(2,1),(2,2)},
+{(0,0),(0,1),(0,2),(1,0),(1,1),(1,2),(2,0),(2,1),(2,2)},
+{(0,0),(1,0),(2,0),(3,0)},
+{(0,1),(0,2),(1,0),(2,0),(3,0)},
+{(0,0),(1,1),(1,2),(2,0),(3,0)},
+{(0,1),(0,2),(1,1),(1,2),(2,0),(3,0)},
+{(0,0),(1,0),(2,1),(2,2),(3,0)},
+{(0,1),(0,2),(1,0),(2,1),(2,2),(3,0)},
+{(0,0),(1,1),(1,2),(2,1),(2,2),(3,0)},
+{(0,1),(0,2),(1,1),(1,2),(2,1),(2,2),(3,0)},
+{(0,1),(1,1),(2,1),(3,1)},
+{(0,0),(0,2),(1,1),(2,1),(3,1)},
+{(0,1),(1,0),(1,2),(2,1),(3,1)},
+{(0,0),(0,2),(1,0),(1,2),(2,1),(3,1)},
+{(0,1),(1,1),(2,0),(2,2),(3,1)},
+{(0,0),(0,2),(1,1),(2,0),(2,2),(3,1)},
+{(0,1),(1,0),(1,2),(2,0),(2,2),(3,1)},
+{(0,0),(0,2),(1,0),(1,2),(2,0),(2,2),(3,1)},
+{(0,0),(0,1),(1,0),(1,1),(2,0),(2,1),(3,0),(3,1)},
+{(0,2),(1,0),(1,1),(2,0),(2,1),(3,0),(3,1)},
+{(0,0),(0,1),(1,2),(2,0),(2,1),(3,0),(3,1)},
+{(0,2),(1,2),(2,0),(2,1),(3,0),(3,1)},
+{(0,0),(0,1),(1,0),(1,1),(2,2),(3,0),(3,1)},
+{(0,2),(1,0),(1,1),(2,2),(3,0),(3,1)},
+{(0,0),(0,1),(1,2),(2,2),(3,0),(3,1)},
+{(0,2),(1,2),(2,2),(3,0),(3,1)},
+{(0,0),(0,1),(1,0),(1,1),(2,0),(2,1),(3,2)},
+{(0,2),(1,0),(1,1),(2,0),(2,1),(3,2)},
+{(0,0),(0,1),(1,2),(2,0),(2,1),(3,2)},
+{(0,2),(1,2),(2,0),(2,1),(3,2)},
+{(0,0),(0,1),(1,0),(1,1),(2,2),(3,2)},
+{(0,2),(1,0),(1,1),(2,2),(3,2)},
+{(0,0),(0,1),(1,2),(2,2),(3,2)},
+{(0,2),(1,2),(2,2),(3,2)},
+{(0,1),(1,1),(2,1),(3,0),(3,2)},
+{(0,0),(0,2),(1,1),(2,1),(3,0),(3,2)},
+{(0,1),(1,0),(1,2),(2,1),(3,0),(3,2)},
+{(0,0),(0,2),(1,0),(1,2),(2,1),(3,0),(3,2)},
+{(0,1),(1,1),(2,0),(2,2),(3,0),(3,2)},
+{(0,0),(0,2),(1,1),(2,0),(2,2),(3,0),(3,2)},
+{(0,1),(1,0),(1,2),(2,0),(2,2),(3,0),(3,2)},
+{(0,0),(0,2),(1,0),(1,2),(2,0),(2,2),(3,0),(3,2)},
+{(0,0),(1,0),(2,0),(3,1),(3,2)},
+{(0,1),(0,2),(1,0),(2,0),(3,1),(3,2)},
+{(0,0),(1,1),(1,2),(2,0),(3,1),(3,2)},
+{(0,1),(0,2),(1,1),(1,2),(2,0),(3,1),(3,2)},
+{(0,0),(1,0),(2,1),(2,2),(3,1),(3,2)},
+{(0,1),(0,2),(1,0),(2,1),(2,2),(3,1),(3,2)},
+{(0,0),(1,1),(1,2),(2,1),(2,2),(3,1),(3,2)},
+{(0,1),(0,2),(1,1),(1,2),(2,1),(2,2),(3,1),(3,2)},
+{(3,0),(3,1),(3,2)},
+{(0,0),(0,1),(0,2),(3,0),(3,1),(3,2)},
+{(1,0),(1,1),(1,2),(3,0),(3,1),(3,2)},
+{(0,0),(0,1),(0,2),(1,0),(1,1),(1,2),(3,0),(3,1),(3,2)},
+{(2,0),(2,1),(2,2),(3,0),(3,1),(3,2)},
+{(0,0),(0,1),(0,2),(2,0),(2,1),(2,2),(3,0),(3,1),(3,2)},
+{(1,0),(1,1),(1,2),(2,0),(2,1),(2,2),(3,0),(3,1),(3,2)},
+{(0,0),(0,1),(0,2),(1,0),(1,1),(1,2),(2,0),(2,1),(2,2),(3,0),(3,1),(3,2)}]
+
+def assignment (m : ℕ) (x : Cell) : Bool := m.testBit (3*x.1.val+x.2.val)
+def raw (i:Label) := raws[i.val]!
+def aa (i:Label) := assignment (sample[i.val]!)
+def uu (i:Label) := assignment (one[i.val]!)
+def vv (i:Label) := assignment (two[i.val]!)
+def cut (i:Fin 64) := cutForms[i.val]!
+def yes (a:Cell→Bool) (g:Clause Cell) := decide (∃ l∈g,a l.1=l.2)
+theorem holds (a:Cell→Bool) (g:Clause Cell) : yes a g = true ↔ ClauseSat a g := by
+  simp [yes,ClauseSat]
+theorem rows : ∀ r:Fin 4, ∃ j:Label, raw j = (Finset.univ : Finset (Fin 3)).image (fun h => ((r,h),true)) := by decide +kernel
+theorem cols : ∀ r s:Fin 4, ∀ h:Fin 3, r ≠ s → ∃ j:Label, raw j = {((r,h),false),((s,h),false)} := by decide +kernel
+theorem covers {g : Clause Cell} (mem : g ∈ PHP 4 3) : ∃ j:Label, raw j=g := by
+  rcases mem with ⟨r,rfl⟩|⟨r,s,h,ne,rfl⟩
+  · exact rows r
+  · exact cols r s h ne
+theorem unique : ∀ i j:Label, yes (aa i) (raw j)=false → i=j := by decide +kernel
+theorem four : ∀ i:Label, yes (toggle (aa i) (uu i)) (raw i)=true ∧
+    yes (toggle (aa i) (vv i)) (raw i)=true ∧
+    yes (toggle (aa i) (toggle (uu i) (vv i))) (raw i)=true := by decide +kernel
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 10000 in
+theorem all_cut_forms_vanish : ∀ i:Label, ∀ k:Fin 64, (bit (uu i) (cut k),bit (vv i) (cut k))=(false,false) := by decide +kernel
+theorem physical_plane (π:List (LinClause Cell)) (r : IsLinRefutation (PHP 4 3) π) (i:Label) :
+    ∃ Q, Trail (linOfClause '' PHP 4 3) (aa i) π ∅ (linOfClause (raw i)) Q ∧
+    ∃ f∈Q, ∃ g∈Q, (∀ k:Fin 64, f ≠ cut k) ∧ (∀ k:Fin 64, g ≠ cut k) ∧
+      (bit (uu i) f,bit (vv i) f) ≠ (bit (uu i) g,bit (vv i) g) := by
+  have special : ∀ g∈PHP 4 3, ¬ClauseSat (aa i) g → g=raw i := by
+    intro g hg bad
+    obtain ⟨j,rfl⟩ := covers hg
+    have no : yes (aa i) (raw j)=false := Bool.eq_false_iff.mpr (fun h => bad ((holds _ _).mp h))
+    rw [unique i j no]
+  obtain ⟨h1,h2,h3⟩ := four i
+  obtain ⟨Q,route,f,hf,g,hg,nf,ng,ne⟩ := plane_path r (aa i) (uu i) (vv i) (raw i) special
+    ((holds _ _).mp h1) ((holds _ _).mp h2) ((holds _ _).mp h3)
+  refine ⟨Q,route,f,hf,g,hg,?_,?_,ne⟩
+  · intro k eq
+    apply nf
+    simpa [eq] using all_cut_forms_vanish i k
+  · intro k eq
+    apply ng
+    simpa [eq] using all_cut_forms_vanish i k
+def dm : Array Nat := #[27, 45, 54, 195, 216, 238, 245, 325, 350, 360, 371, 390, 413, 427, 432, 1539, 1560, 1582, 1589, 1728, 1755, 1773, 1782, 1862, 1885, 1899, 1904, 1925, 1950, 1960, 1971, 2565, 2590, 2600, 2611, 2758, 2781, 2795, 2800, 2880, 2907, 2925, 2934, 2947, 2968, 2990, 2997, 3078, 3101, 3115, 3120, 3269, 3294, 3304, 3315, 3395, 3416, 3438, 3445, 3456, 3483, 3501, 3510]
+def j1 : Array Nat := #[0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 2, 0, 0, 0]
+def a1 : Array Nat := #[784, 672, 672, 672, 644, 672, 672, 784, 784, 770, 672, 672, 672, 672, 644, 672, 644, 672, 672, 532, 672, 672, 672, 672, 672, 672, 644, 672, 672, 644, 672, 672, 672, 644, 672, 672, 672, 672, 644, 532, 672, 672, 672, 672, 644, 672, 672, 1120, 784, 672, 1092, 672, 672, 644, 672, 784, 770, 672, 672, 1036, 672, 672, 672]
+def b1 : Array Nat := #[1288, 1288, 784, 1120, 1092, 1120, 784, 1120, 1120, 1092, 784, 784, 784, 784, 770, 1120, 1092, 1120, 784, 1036, 1120, 1120, 784, 1120, 1120, 1120, 1092, 784, 784, 770, 784, 2128, 2128, 2114, 784, 1120, 1120, 1120, 1092, 2058, 2128, 1288, 784, 784, 770, 784, 784, 2128, 1288, 1288, 2114, 1120, 1120, 1092, 784, 1120, 1092, 1288, 784, 2058, 784, 784, 784]
+def j2 : Array Nat := #[1, 1, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 2, 3, 3, 3, 1, 3, 2, 2, 1, 3, 3, 3, 3, 2, 2, 2, 1, 3, 3, 3, 1, 2, 2, 2, 2, 3, 3, 1, 1, 2, 2, 2, 1, 3, 1, 1, 3, 2, 2, 2, 1, 2, 2, 1, 1, 3, 2, 2, 1]
+def a2 : Array Nat := #[770, 644, 644, 546, 532, 546, 1092, 532, 546, 546, 2114, 532, 1036, 2058, 532, 98, 84, 98, 644, 84, 2058, 1036, 770, 140, 140, 161, 161, 532, 546, 546, 770, 84, 98, 98, 770, 1036, 1036, 1057, 1057, 84, 161, 1092, 644, 546, 532, 532, 644, 84, 644, 770, 84, 532, 532, 546, 1281, 546, 532, 644, 1092, 140, 1057, 1036, 1092]
+def b2 : Array Nat := #[1281, 1281, 770, 1057, 1036, 1036, 1281, 1057, 1036, 1036, 2177, 546, 1057, 2065, 546, 161, 140, 140, 1281, 140, 2065, 1057, 1092, 266, 273, 266, 273, 1057, 1036, 1036, 1281, 161, 140, 140, 2177, 2058, 2065, 2058, 2065, 266, 266, 2177, 2114, 2065, 2058, 2058, 2177, 98, 2177, 2177, 98, 2065, 2058, 2058, 2114, 2065, 2058, 2114, 2177, 266, 2058, 2065, 2114]
+
+abbrev Di := Fin 63
+def sh (i:Di) := assignment (dm[i.val]!)
+def left1 (i:Di) := assignment (a1[i.val]!)
+def right1 (i:Di) := assignment (b1[i.val]!)
+def left2 (i:Di) := assignment (a2[i.val]!)
+def right2 (i:Di) := assignment (b2[i.val]!)
+def tag1 (i:Di) : Label := ⟨j1[i.val]! % 22,by omega⟩
+def tag2 (i:Di) : Label := ⟨j2[i.val]! % 22,by omega⟩
+def single (d a : Cell→Bool) (k:Label) : Prop :=
+  (∀ j:Label, yes a (raw j)=false ↔ j=k) ∧ yes (toggle a d) (raw k)=true
+instance (d a : Cell→Bool) (k:Label) : Decidable (single d a k) := by unfold single; infer_instance
+
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 10000 in
+theorem swap_data : ∀ i:Di, single (sh i) (left1 i) (tag1 i) ∧ single (sh i) (right1 i) (tag1 i) ∧
+  single (sh i) (left2 i) (tag2 i) ∧ single (sh i) (right2 i) (tag2 i) := by decide +kernel
+theorem switch_data : ∀ i:Di, ∀ x:Cell, (sh i) x=
+    toggle (toggle (left1 i) (right1 i)) (toggle (left2 i) (right2 i)) x := by decide +kernel
+theorem split_private (i:Di) (q:Form Cell) (seen : bit (sh i) q=true) :
+    ∃ k:Label, ∃ a b:Cell→Bool, single (sh i) a k ∧ single (sh i) b k ∧ bit a q ≠ bit b q := by
+  obtain ⟨h1,h2,h3,h4⟩ := swap_data i
+  by_cases ne : bit (left1 i) q = bit (right1 i) q
+  · refine ⟨tag2 i,left2 i,right2 i,h3,h4,?_⟩
+    intro eq
+    rw [funext (switch_data i),toggle_bit,toggle_bit,toggle_bit,ne,eq] at seen
+    cases bit (right1 i) q <;> cases bit (right2 i) q <;> contradiction
+  · exact ⟨tag1 i,left1 i,right1 i,h1,h2,ne⟩
+end PEqualNP.Outside.L_pcx_119.PrivatePath
