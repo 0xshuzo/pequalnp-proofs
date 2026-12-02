@@ -1538,7 +1538,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'advisory': {'task': 'L-lib-2549', 'leased_task': 'L-lib-2549', 'proof': '96b24b72f2ec1b4bde6616a8d0ca39d7eb06e7be', 'head_ref': 'pnp/l-lib-2549-g1796194416', 'base_pr': 671, 'advisory_pr': 672, 'base_ref': 'pnp-base-23a67daff829', 'base_sha': '23a67daff829a8e2e5bcad595afbd71e40345bb9', 'advisory_ref': 'pnp-advisory-23a67daff829-own-pr', 'advisory_sha': 'ac8339b4b1ca34bb6df792332df64182cae5a44e'}, 'ci_attempt': 1, 'task': 'L-lib-2549', 'defer_competing_table': False, 'leased_task': 'L-lib-2549', 'file': 'lean/PEqualNP/Outside/L_lib_2549.lean', 'branch': 'pnp/l-lib-2549-g1796194416', 'kind': 'check', 'run': '46831196311', 'ci_sha': '96b24b72f2ec1b4bde6616a8d0ca39d7eb06e7be', 'desk_prs': [], 'sha': '96b24b72f2ec1b4bde6616a8d0ca39d7eb06e7be', 'base': '23a67daff829a8e2e5bcad595afbd71e40345bb9', 'blob': 'ca4c7b8ecc57eec92ba4aeff428eef4609a499f9', 'statement': '0a102889a5f3bc6532cd15e289a2c7333f3963a99366924afcfc9b772ddcd395', 'until': 1796196447}
+          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/check-l-meta-3501-c4fee0dc54', 'pnp/check-l-meta-3503-a76d40f119', 'pnp/check-l-meta-3773-7cc80bf371', 'pnp/check-l-meta-3773-e42a4ba506']}
           
           if __name__ == '__main__':
               main()
