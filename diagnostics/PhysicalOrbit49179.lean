@@ -1,0 +1,95 @@
+import PEqualNP.Defs
+namespace D5First49179
+open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity
+def target (x : Fin 6→Bool) := Nat.testBit (4276676736*2^32+3939033088) (∑i : Fin 6, if x i then 2^(i:Nat) else 0)
+def p : Fin 10 → Fin 6 → Fin 6 := ![![0,1,2,3,4,5],
+  ![0,2,1,4,3,5],
+  ![1,0,3,2,4,5],
+  ![1,3,0,4,2,5],
+  ![2,0,4,1,3,5],
+  ![2,4,0,3,1,5],
+  ![3,1,4,0,2,5],
+  ![3,4,1,2,0,5],
+  ![4,2,3,0,1,5],
+  ![4,3,2,1,0,5]]
+def repPair (a b : Fin 6) := a=0 ∧ (b=1 ∨ b=3 ∨ b=5)
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+theorem symmetric : ∀k : Fin 10,∀x : Fin 6 → Bool,target (x ∘ p k)=target x := by decide +kernel
+theorem pairs : ∀a b : Fin 6,a≠b → ∃k : Fin 10,repPair (p k a) (p k b) ∨ repPair (p k b) (p k a) := by decide +kernel
+theorem singles : ∀a : Fin 6,∃ k : Fin 10,p k a=0 ∨ p k a=5 := by decide +kernel
+theorem groups : ∀k : Fin 10, Function.Bijective (p k) := by
+  intro k
+  constructor
+  · exact (show ∀k : Fin 10,∀a b,p k a=p k b → a=b by decide +kernel) k
+  · exact (show ∀k : Fin 10,∀b,∃a,p k a=b by decide +kernel) k
+end D5First49179
+namespace D5First49179
+open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity
+def wire (k : Fin 10) (i : Nat) := if h:i<6 then (p k ⟨i,h⟩).val else i
+def gate (k : Fin 10) (g : Gate) : Gate := ⟨g.op,g.inputs.map (wire k)⟩
+def circuit (k : Fin 10) (C : Circuit) : Circuit := ⟨C.gates.map (gate k),wire k C.output⟩
+theorem wire_fin (k : Fin 10) (v : Fin 6) : wire k v.val=(p k v).val := by simp [wire,v.isLt]
+theorem lookup (k : Fin 10) (i : Nat) (x : Fin 6→Bool) (s : List Bool) :
+    (List.ofFn x++s).getD (wire k i) false=(List.ofFn (x ∘ p k)++s).getD i false := by
+  by_cases h : i<6
+  · have j := (p k ⟨i,h⟩).isLt
+    simp [wire,h,j,List.getD_eq_getElem?_getD,List.getElem?_append,Function.comp_def]
+  · simp [wire,h,List.getD_eq_getElem?_getD,List.getElem?_append]
+def run (gs : List Gate) (ws : List Bool) := gs.foldl (fun w g=>w++[g.op.eval (g.inputs.map fun i=>w.getD i false)]) ws
+theorem simu (k : Fin 10) (gs : List Gate) (x : Fin 6→Bool) (s : List Bool) :
+    ∃ t,run (gs.map (gate k)) (List.ofFn x++s)=List.ofFn x++t ∧
+        run gs (List.ofFn (x ∘ p k)++s)=List.ofFn (x ∘ p k)++t := by
+  induction gs generalizing s with
+  | nil => exact ⟨s,rfl,rfl⟩
+  | cons g gs ih =>
+    let v := g.op.eval (g.inputs.map fun i=>(List.ofFn (x ∘ p k)++s).getD i false)
+    have agree : ((gate k g).inputs.map fun i=>(List.ofFn x++s).getD i false)=
+        g.inputs.map (fun i=>(List.ofFn (x ∘ p k)++s).getD i false) := by
+      simp only [gate,List.map_map]
+      apply List.map_congr_left
+      intro i _
+      exact lookup k i x s
+    obtain ⟨t,a,b⟩:=ih (s++[v])
+    refine ⟨t,?_,?_⟩
+    · change run (gs.map (gate k)) ((List.ofFn x++s)++[(gate k g).op.eval _])=_
+      rw [agree,List.append_assoc]
+      exact a
+    · change run gs ((List.ofFn (x ∘ p k)++s)++[v])=_
+      rw [List.append_assoc]
+      exact b
+theorem transport (k : Fin 10) (C : Circuit) (x : Fin 6→Bool) :
+    (circuit k C).eval (List.ofFn x)=C.eval (List.ofFn (x ∘ p k)) := by
+  obtain ⟨t,a,b⟩:=simu k C.gates x []
+  simp only [List.append_nil] at a b
+  change (run (C.gates.map (gate k)) (List.ofFn x)).getD (wire k C.output) false=
+    (run C.gates (List.ofFn (x ∘ p k))).getD C.output false
+  rw [a,b]
+  exact lookup _ _ _ _
+def Valid (C : Circuit) := FanInTwo C ∧ C.size≤14 ∧ ∀ x:Fin 6→Bool,C.eval (List.ofFn x)=target x
+theorem keep (k : Fin 10) {C : Circuit} (v : Valid C) : Valid (circuit k C) := by
+  refine ⟨?_,?_,?_⟩
+  · intro g mem
+    obtain ⟨old,yes,rfl⟩:=List.mem_map.mp mem
+    have oldok:=v.1 old yes
+    exact ⟨oldok.1,by simpa [gate] using oldok.2⟩
+  · simpa [Circuit.size,circuit] using v.2.1
+  · intro x
+    rw [transport,v.2.2,symmetric]
+def isRep (ys : List Nat) := ∃a b : Fin 6,repPair a b ∧ (ys=[a.val,b.val] ∨ ys=[b.val,a.val])
+theorem reducePair {C : Circuit} (v : Valid C) (a b : Fin 6) (ne : a≠b) (op : GateOp) (tail : List Gate)
+    (layout : C.gates=⟨op,[a.val,b.val]⟩::tail) :
+    ∃D : Circuit,Valid D ∧ D.size=C.size ∧ ∃ins rest,D.gates=⟨op,ins⟩::rest ∧ isRep ins := by
+  obtain ⟨k,rep⟩:=pairs a b ne
+  refine ⟨circuit k C,keep k v,by simp [Circuit.size,circuit],[(p k a).val,(p k b).val],tail.map (gate k),?_,?_⟩
+  · simp [circuit,layout,gate,wire_fin]
+  · rcases rep with h|h
+    · exact ⟨_,_,h,Or.inl rfl⟩
+    · exact ⟨_,_,h,Or.inr rfl⟩
+theorem reduceNot {C : Circuit} (v : Valid C) (a : Fin 6) (tail : List Gate)
+    (layout : C.gates=⟨.not,[a.val]⟩::tail) :
+    ∃D : Circuit,Valid D ∧ D.size=C.size ∧ ∃b : Fin 6, (b=0 ∨ b=5) ∧ ∃rest,D.gates=⟨.not,[b.val]⟩::rest := by
+  obtain ⟨k,rep⟩:=singles a
+  refine ⟨circuit k C,keep k v,by simp [Circuit.size,circuit],p k a,rep,tail.map (gate k),?_⟩
+  simp [circuit,layout,gate,wire_fin]
+end D5First49179
