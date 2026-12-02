@@ -1536,7 +1536,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-27348a08362a': '27348a08362afb19438d504ed8a30acd69feca44'}}
+          CANDIDATE = {'advisory': {'task': 'L-pcx-617', 'leased_task': 'L-pcx-617', 'proof': '2a1702a680af0394370056947e1668363e955a27', 'head_ref': 'pnp/l-pcx-617-g1796176882', 'base_pr': 657, 'advisory_pr': 658, 'base_ref': 'pnp-base-b295e626cbb5', 'base_sha': 'b295e626cbb572ac3ea592a0e6863b12f11cac35', 'advisory_ref': 'pnp-advisory-b295e626cbb5-own-pr', 'advisory_sha': '898c6ecfb75803b1506a1173bbadfdfdb29215f9'}, 'ci_attempt': 1, 'task': 'L-pcx-617', 'defer_competing_table': False, 'leased_task': 'L-pcx-617', 'file': 'lean/PEqualNP/Outside/L_pcx_617.lean', 'branch': 'pnp/l-pcx-617-g1796176882', 'kind': 'check', 'run': '46794356919', 'ci_sha': '2a1702a680af0394370056947e1668363e955a27', 'desk_prs': [], 'sha': '2a1702a680af0394370056947e1668363e955a27', 'base': 'b295e626cbb572ac3ea592a0e6863b12f11cac35', 'blob': '6307e6a2589b422c24b205a539e0977f83542858', 'statement': '06abf68834fbdcaf7e20f030ee7dcfdc053ae3f4f9fa6ba887e03df0b7856af6', 'until': 1796178905}
           
           if __name__ == '__main__':
               main()
