@@ -1536,7 +1536,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-e785f28fff0f', 'pnp/verify-lemmas-e799be4246f6', 'pnp/verify-lemmas-e7a7e58e26e9', 'pnp/verify-lemmas-e7ac49383b8b', 'pnp/verify-lemmas-e7b5122c794f', 'pnp/verify-lemmas-e7bf7d3a9cbd', 'pnp/verify-lemmas-e7c1d9f786eb', 'pnp/verify-lemmas-e7d2c47557e2', 'pnp/verify-lemmas-e7eb33df3254', 'pnp/verify-lemmas-e7fccffd402a', 'pnp/verify-lemmas-e7febc522411', 'pnp/verify-lemmas-e7fecc293397', 'pnp/verify-lemmas-e80a45ea2641', 'pnp/verify-lemmas-e80ddf15062e', 'pnp/verify-lemmas-e8165f3d86a4', 'pnp/verify-lemmas-e8177326afed']}
+          CANDIDATE = {'inspect_tables': [{'step': 'L-lib-6479', 'prs': []}]}
           
           if __name__ == '__main__':
               main()
