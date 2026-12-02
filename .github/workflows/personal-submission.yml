@@ -519,41 +519,7 @@ jobs:
               return branch, related
           
           
-          def foreign_value_proofs(c, related, lookup, files_for):
-              """Re-read a foreign standard or numeric claim at a stable head, irrespective of its k."""
-              stem=c['task'][2:].replace('-','_')
-              names=re.compile(r'lean/PEqualNP/Outside/(?:L_'+re.escape(stem)+r'|V_'+re.escape(stem)+r'__k(?:0|[1-9][0-9]{0,3}))\.lean')
-              def identity(pull):
-                  head,base=pull['head'],pull['base']
-                  ids=(pull['id'],pull['user']['id'],(head.get('repo') or {}).get('id'),base['repo']['id'])
-                  if any(type(value) is not int or value<=0 for value in ids):
-                      raise ValueError('Missing competing proof identity')
-                  return (ids,pull['number'],pull['state'],head['ref'],head['sha'],base['ref'],pull['changed_files'])
-          
-              foreign=[]
-              for n in sorted({r['number'] for r in related}):
-                  p=lookup(n)
-                  if p['number']!=n or p['base']['repo']['id']!=1468025030:raise ValueError('Unconfirmed competing PR identity')
-                  if p['state']!='open' or p['user']['login'].lower()=='0xshuzo' or p['base']['ref']!='main':continue
-                  head=p['head']['sha']
-                  if not re.fullmatch('[0-9a-f]{40}',head):raise ValueError('Missing competing proof head')
-                  before=identity(p)
-                  files=files_for(n);latest=lookup(n)
-                  if before!=identity(latest):
-                      raise ValueError('Competing proof changed during its file readback')
-                  if type(p['changed_files']) is not int or p['changed_files']<0 or len(files)!=min(2,p['changed_files']):
-                      raise ValueError('Incomplete competing proof file inventory')
-                  if p['changed_files']==1 and files[0]['status']=='added' and names.fullmatch(files[0]['filename']):
-                      foreign.append(n)
-              return foreign
-          
-          
           def foreign_standard_prs(c, related):
-              if c['task'] in ('L-meta-123838',):
-                  foreign = foreign_value_proofs(c, related, lambda n: api(UPSTREAM_API + f'pulls/{n}'),
-                                               lambda n: api(UPSTREAM_API + f'pulls/{n}/files?per_page=2'))
-                  print('TABLE_COMPETITION', json.dumps({'task': c['task'], 'prs': foreign, 'value_paths': True}), flush=True)
-                  return foreign
               path = 'lean/PEqualNP/Outside/' + c['task'].replace('-', '_') + '.lean'
               foreign = []
               for hit in related:
@@ -1570,7 +1536,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-123838', 'prs': []}]}
+          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-218618ecc2f1': '218618ecc2f1c81832e2ba41500fc7976786a925'}}
           
           if __name__ == '__main__':
               main()
