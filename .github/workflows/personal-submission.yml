@@ -1536,7 +1536,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-298709c7b848': '298709c7b848f84c82e0030c442e3bf0c2412f12'}}
+          CANDIDATE = {'advisory': {'task': 'L-pcx-551', 'leased_task': 'L-pcx-551', 'proof': 'b147dcbbd4e024b74cd714afd2e11cdf7b9757e7', 'head_ref': 'pnp/l-pcx-551-g1796181972', 'base_pr': 661, 'advisory_pr': 662, 'base_ref': 'pnp-base-8d8ed0e37b4d', 'base_sha': '8d8ed0e37b4dc4bb1a8be7f84ba1c8ae824f6165', 'advisory_ref': 'pnp-advisory-8d8ed0e37b4d-own-pr', 'advisory_sha': '7516d6b0b02b846170ee278d23a0c1742ee80acb'}, 'ci_attempt': 1, 'task': 'L-pcx-551', 'defer_competing_table': False, 'leased_task': 'L-pcx-551', 'file': 'lean/PEqualNP/Outside/L_pcx_551.lean', 'branch': 'pnp/l-pcx-551-g1796181972', 'kind': 'check', 'run': '46804474395', 'ci_sha': 'b147dcbbd4e024b74cd714afd2e11cdf7b9757e7', 'desk_prs': [], 'sha': 'b147dcbbd4e024b74cd714afd2e11cdf7b9757e7', 'base': '8d8ed0e37b4dc4bb1a8be7f84ba1c8ae824f6165', 'blob': 'ce42855dfc3617a71031f548dea55c9cf5892de7', 'statement': '7f398c3501285b9265ce8ae22062650f04bb8e0868f26c9c771dde4119314178', 'until': 1796183572}
           
           if __name__ == '__main__':
               main()
