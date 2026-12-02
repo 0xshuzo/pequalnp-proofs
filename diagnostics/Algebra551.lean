@@ -1,0 +1,145 @@
+import Mathlib
+namespace PC551
+open Finset
+open scoped BigOperators
+abbrev Cell (n : Nat) := Fin n × Fin n
+abbrev Vec (n : Nat) := Cell n → ℚ
+
+def flow {n : Nat} (W : Finset (Cell n)) : Submodule ℚ (Vec n) where
+  carrier := {z | (∀ e,e∉W → z e=0) ∧ (∀ r,∑ c : Fin n,z (r,c)=0) ∧ (∀ c,∑ r : Fin n,z (r,c)=0)}
+  zero_mem' := by simp
+  add_mem' := by
+    rintro a b ⟨ao,ar,ac⟩ ⟨bo,br,bc⟩
+    exact ⟨fun e h=>by simp [ao e h,bo e h],fun r=>by simp [Finset.sum_add_distrib,ar,br],
+      fun c=>by simp [Finset.sum_add_distrib,ac,bc]⟩
+  smul_mem' := by
+    rintro s a ⟨ao,ar,ac⟩
+    exact ⟨fun e h=>by simp [ao e h],fun r=>by simp [←Finset.mul_sum,ar],
+      fun c=>by simp [←Finset.mul_sum,ac]⟩
+
+theorem fiber_cost {α β : Type*} [DecidableEq α] [DecidableEq β] (Z : Finset α) (f : α → β)
+    (two : ∀ a∈Z,∃ b∈Z,b≠a ∧ f b=f a) : 2*(Z.image f).card ≤ Z.card := by
+  classical
+  have lower (v : β) (hv : v∈Z.image f) : 2 ≤ (Z.filter fun x=>f x=v).card := by
+    obtain ⟨a,ha,rfl⟩ := Finset.mem_image.mp hv
+    obtain ⟨b,hb,ba,same⟩ := two a ha
+    apply Finset.one_lt_card.mpr
+    exact ⟨b,Finset.mem_filter.mpr ⟨hb,same⟩,a,Finset.mem_filter.mpr ⟨ha,rfl⟩,ba⟩
+  calc
+    _ = ∑ _v∈Z.image f,(2 : Nat) := by simp [Nat.mul_comm]
+    _ ≤ ∑ v∈Z.image f,(Z.filter fun x=>f x=v).card := Finset.sum_le_sum lower
+    _ = Z.card := (Finset.card_eq_sum_card_fiberwise (f:=f) (t:=Z.image f)
+      (fun a ha=>Finset.mem_image_of_mem f ha)).symm
+
+theorem elsewhere {α : Type*} [Fintype α] [DecidableEq α] (f : α→ℚ)
+    (sum0 : ∑ i,f i=0) (a : α) (nz : f a≠0) : ∃ b,b≠a ∧ f b≠0 := by
+  by_contra! h
+  have atA : ∑ i,f i=f a := Finset.sum_eq_single a (fun j _ ja=>h j ja) (by simp)
+  exact nz (atA.symm.trans sum0)
+
+def observe {n : Nat} (W K : Finset (Cell n)) : flow W →ₗ[ℚ] (↥K→ℚ) where
+  toFun z := fun e=>z.val e.val
+  map_add' _ _ := rfl
+  map_smul' _ _ := rfl
+
+theorem observe_inj {n : Nat} (W K : Finset (Cell n))
+    (acyc : ∀ Z : Finset (Cell n), Z⊆W\K → Z.Nonempty →
+      Z.card<(Z.image Prod.fst).card+(Z.image Prod.snd).card) : Function.Injective (observe W K) := by
+  classical
+  apply (injective_iff_map_eq_zero _).mpr
+  intro z zero
+  have vanish (e : Cell n) (ek : e∈K) : z.val e=0 := congrFun zero ⟨e,ek⟩
+  let Z := Finset.univ.filter (fun e : Cell n=>z.val e≠0)
+  have mem (e : Cell n) : e∈Z ↔ z.val e≠0 := by simp [Z]
+  have sub : Z⊆W\K := by
+    intro e he
+    have nz := (mem e).mp he
+    exact Finset.mem_sdiff.mpr ⟨by by_contra ew;exact nz (z.property.1 e ew),fun ek=>nz (vanish e ek)⟩
+  apply Subtype.ext
+  funext e
+  change z.val e=0
+  by_contra nz
+  have rank := acyc Z sub ⟨e,(mem e).mpr nz⟩
+  have row := fiber_cost Z Prod.fst (by
+    rintro ⟨r,c⟩ hm
+    obtain ⟨d,dc,zd⟩ := elsewhere (fun j=>z.val (r,j)) (z.property.2.1 r) c ((mem _).mp hm)
+    exact ⟨(r,d),(mem _).mpr zd,fun eq=>dc (congrArg Prod.snd eq),rfl⟩)
+  have col := fiber_cost Z Prod.snd (by
+    rintro ⟨r,c⟩ hm
+    obtain ⟨s,sr,zs⟩ := elsewhere (fun i=>z.val (i,c)) (z.property.2.2 c) r ((mem _).mp hm)
+    exact ⟨(s,c),(mem _).mpr zs,fun eq=>sr (congrArg Prod.fst eq),rfl⟩)
+  omega
+end PC551
+namespace PC551
+open Finset
+open scoped BigOperators
+variable {n : Nat} {B : Type*} [Fintype B] [DecidableEq B]
+
+def probe (W : Finset (Cell n)) (e : B→Cell n) : flow W →ₗ[ℚ] (B→ℚ) where
+  toFun z := fun b=>z.val (e b)
+  map_add' _ _ := rfl
+  map_smul' _ _ := rfl
+
+noncomputable def spread (W : Finset (Cell n)) (d : B→flow W) : (B→ℚ) →ₗ[ℚ] flow W where
+  toFun a := ∑ b,a b • d b
+  map_add' x y := by simp [add_smul,Finset.sum_add_distrib]
+  map_smul' t x := by simp [Finset.smul_sum,smul_smul]
+
+theorem rank_recovery (W K : Finset (Cell n)) (obs : Function.Injective (observe W K))
+    (e : B→Cell n) (d : B→flow W) (unit : ∀ b j,(d b).val (e j) = if b=j then 1 else 0) :
+    Fintype.card B≤K.card ∧ (K.card=Fintype.card B →
+      Function.Surjective (spread W d) ∧ Function.Injective (probe W e)) := by
+  classical
+  have right (a : B→ℚ) : probe W e (spread W d a)=a := by
+    funext j
+    change probe W e (∑ b,a b • d b) j=a j
+    rw [map_sum,Finset.sum_apply]
+    simp only [map_smul,Pi.smul_apply,smul_eq_mul]
+    change (∑ b,a b*(d b).val (e j))=a j
+    simp [unit,Finset.mul_sum,Finset.sum_ite_eq',mul_ite]
+  have inj : Function.Injective (spread W d) := fun x y h=>(right x).symm.trans ((congrArg (probe W e) h).trans (right y))
+  have small := LinearMap.finrank_le_finrank_of_injective inj
+  have large := LinearMap.finrank_le_finrank_of_injective obs
+  simp only [Module.finrank_fintype_fun_eq_card,Fintype.card_coe] at small large
+  refine ⟨le_trans small large,?_⟩
+  intro eq
+  have dims : Module.finrank ℚ (B→ℚ)=Module.finrank ℚ (flow W) := by
+    rw [Module.finrank_fintype_fun_eq_card];omega
+  have onto := (LinearMap.injective_iff_surjective_of_finrank_eq_finrank dims).mp inj
+  refine ⟨onto,?_⟩
+  rintro a b h
+  obtain ⟨x,rfl⟩ := onto a
+  obtain ⟨y,rfl⟩ := onto b
+  rw [right,right] at h
+  rw [h]
+
+def cells {n : Nat} (p : Equiv.Perm (Fin n)) : Finset (Cell n) :=
+  Finset.univ.image (fun r : Fin n=>(r,p r))
+def lit {n : Nat} (p : Equiv.Perm (Fin n)) (x : Cell n) : ℚ := if p x.1=x.2 then 1 else 0
+
+theorem mem_cells {n : Nat} (p : Equiv.Perm (Fin n)) (x : Cell n) : x∈cells p ↔ p x.1=x.2 := by
+  rcases x with ⟨r,c⟩
+  simp [cells]
+theorem hitLit {n : Nat} (p : Equiv.Perm (Fin n)) (x : Cell n) : lit p x=if x∈cells p then 1 else 0 := by
+  simp only [lit,mem_cells]
+
+def distance {n : Nat} (W : Finset (Cell n)) (p q : Equiv.Perm (Fin n))
+    (pw : cells p⊆W) (qw : cells q⊆W) : flow W := by
+  refine ⟨fun x=>lit p x-lit q x,?_,?_,?_⟩
+  · intro x xw
+    simp [hitLit,show x∉cells p from fun h=>xw (pw h),show x∉cells q from fun h=>xw (qw h)]
+  · intro r
+    simp [lit,Finset.sum_sub_distrib]
+  · intro c
+    have single (a : Equiv.Perm (Fin n)) : (∑ r : Fin n,lit a (r,c))=1 := by
+      have eq (r : Fin n) : a r=c ↔ r=a.symm c := a.apply_eq_iff_eq_symm_apply
+      simp [lit,eq]
+    rw [Finset.sum_sub_distrib,single,single,sub_self]
+
+theorem unique_perm {n : Nat} (p q : Equiv.Perm (Fin n)) (h : ∀ e,lit p e=lit q e) : p=q := by
+  ext i
+  have same := h (i,p i)
+  by_contra diff
+  simpa [lit,Ne.symm diff] using same
+
+end PC551
