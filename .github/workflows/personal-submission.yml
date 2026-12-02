@@ -1538,7 +1538,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-48430', 'prs': []}]}
+          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-482144080f7d': '482144080f7d56023c60c8e9081a8492161ed4b8'}}
           
           if __name__ == '__main__':
               main()
