@@ -17,6 +17,32 @@ jobs:
           PNP_PERSONAL_CREDENTIAL: ${{ secrets.PNP_UPSTREAM_TOKEN }}
         shell: python
         run: |
+          def check_directive(task, status):
+              path = 'lean/PEqualNP/Outside/' + task.replace('-', '_') + '.lean'
+              instruction = (f'Reserved: the desk leases this step to nobody. Already hold a finished proof of it? '
+                             f'Open your pull request by hand, with no lease: one added file {path}, titled exactly {task};')
+              if (task not in ('L-meta-115688','L-meta-115692','L-pcx-726') or status.get('gap') != task or status.get('state') != 'open'
+                      or status.get('reason') != 'reserved' or not str(status.get('say', '')).startswith(instruction)):
+                  raise ValueError('Desk no longer permits a finished proof without a lease for ' + task)
+          
+          
+          def confirm_finished_permission(c):
+              task = c['task']
+              if task not in ('L-meta-115688','L-meta-115692','L-pcx-726') or c['kind'] != 'check':
+                  raise ValueError('Unexpected reserved filing')
+              url='https://pequalnp-desk.pequalnp.workers.dev/desk/row?gap='+task+'&t='+str(time.time_ns())
+              one = paired_json(paired_public_bytes(url,1000000))
+              paired_active(one,(task,))
+              if len(one['gaps']) != 1 or one.get('repo','https://github.com/'+UPSTREAM) != 'https://github.com/'+UPSTREAM:
+                  raise ValueError('Reserved posting missing or ambiguous')
+              row = one['gaps'][0]
+              if (row['id'] != task or row.get('reserved') is not True or row.get('reserved_bound') is not (task == 'L-meta-115688')
+                      or row['file'] != c['file'] or row.get('kind','check') != 'check'
+                      or posting_signature(row) != c['statement']):
+                  raise ValueError('Reserved posting changed')
+              status = paired_json(paired_public_bytes('https://pequalnp.com/desk/step?gap='+task+'&t='+str(time.time_ns()),100000))
+              check_directive(task,status)
+          
           """Read the project checker's accepted reduction and validate its rendered children."""
           
           from collections.abc import Iterable
@@ -519,41 +545,7 @@ jobs:
               return branch, related
           
           
-          def foreign_value_proofs(c, related, lookup, files_for):
-              """Re-read a foreign standard or numeric claim at a stable head, irrespective of its k."""
-              stem=c['task'][2:].replace('-','_')
-              names=re.compile(r'lean/PEqualNP/Outside/(?:L_'+re.escape(stem)+r'|V_'+re.escape(stem)+r'__k(?:0|[1-9][0-9]{0,3}))\.lean')
-              def identity(pull):
-                  head,base=pull['head'],pull['base']
-                  ids=(pull['id'],pull['user']['id'],(head.get('repo') or {}).get('id'),base['repo']['id'])
-                  if any(type(value) is not int or value<=0 for value in ids):
-                      raise ValueError('Missing competing proof identity')
-                  return (ids,pull['number'],pull['state'],head['ref'],head['sha'],base['ref'],pull['changed_files'])
-          
-              foreign=[]
-              for n in sorted({r['number'] for r in related}):
-                  p=lookup(n)
-                  if p['number']!=n or p['base']['repo']['id']!=1468025030:raise ValueError('Unconfirmed competing PR identity')
-                  if p['state']!='open' or p['user']['login'].lower()=='0xshuzo' or p['base']['ref']!='main':continue
-                  head=p['head']['sha']
-                  if not re.fullmatch('[0-9a-f]{40}',head):raise ValueError('Missing competing proof head')
-                  before=identity(p)
-                  files=files_for(n);latest=lookup(n)
-                  if before!=identity(latest):
-                      raise ValueError('Competing proof changed during its file readback')
-                  if type(p['changed_files']) is not int or p['changed_files']<0 or len(files)!=min(2,p['changed_files']):
-                      raise ValueError('Incomplete competing proof file inventory')
-                  if p['changed_files']==1 and files[0]['status']=='added' and names.fullmatch(files[0]['filename']):
-                      foreign.append(n)
-              return foreign
-          
-          
           def foreign_standard_prs(c, related):
-              if c['task'] in ('L-meta-115688',):
-                  foreign = foreign_value_proofs(c, related, lambda n: api(UPSTREAM_API + f'pulls/{n}'),
-                                               lambda n: api(UPSTREAM_API + f'pulls/{n}/files?per_page=2'))
-                  print('TABLE_COMPETITION', json.dumps({'task': c['task'], 'prs': foreign, 'value_paths': True}), flush=True)
-                  return foreign
               path = 'lean/PEqualNP/Outside/' + c['task'].replace('-', '_') + '.lean'
               foreign = []
               for hit in related:
@@ -1572,7 +1564,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'inspect_tables': [{'step': 'L-meta-115688', 'prs': [124804]}]}
+          CANDIDATE = {'advisory': {'task': 'L-meta-115688', 'leased_task': 'L-meta-115688', 'proof': '204a1fd828a93eccc78e53cfc8e8a7c2e4ad031e', 'head_ref': 'pnp/l-meta-115688-standard', 'base_pr': 673, 'advisory_pr': 674, 'base_ref': 'pnp-base-48a15b2b53c4', 'base_sha': '48a15b2b53c4c7b1567c285492a58c91158477e8', 'advisory_ref': 'pnp-advisory-48a15b2b53c4-own-pr', 'advisory_sha': '303209423bb471065b05986a9ad8e4ddf0408480'}, 'ci_attempt': 1, 'task': 'L-meta-115688', 'reserved_finished': True, 'file': 'lean/PEqualNP/Outside/L_meta_115688.lean', 'branch': 'pnp/l-meta-115688-standard', 'kind': 'check', 'run': '46871135654', 'ci_sha': '204a1fd828a93eccc78e53cfc8e8a7c2e4ad031e', 'desk_prs': [124804], 'sha': '204a1fd828a93eccc78e53cfc8e8a7c2e4ad031e', 'base': '48a15b2b53c4c7b1567c285492a58c91158477e8', 'blob': 'd57cc00020358073abd297d3f9e52a4d48a578e5', 'statement': '910ba18135db68a7485102945e50a1e85a7c82613b81b96a71ea4f9b1c5662f0', 'until': 1796211366}
           
           if __name__ == '__main__':
               main()
