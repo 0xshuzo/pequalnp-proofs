@@ -17,6 +17,83 @@ jobs:
           PNP_PERSONAL_CREDENTIAL: ${{ secrets.PNP_UPSTREAM_TOKEN }}
         shell: python
         run: |
+          FINISHED_RESERVED_BOUND = {
+              'L-meta-115688': True,
+              'L-meta-115692': False,
+              'L-pcx-726': False,
+              'L-meta-74701': False,
+              'L-meta-125058': True,
+          }
+          
+          
+          def check_directive(task, status):
+              path = 'lean/PEqualNP/Outside/' + task.replace('-', '_') + '.lean'
+              instruction = (f'Reserved: the desk leases this step to nobody. Already hold a finished proof of it? '
+                             f'Open your pull request by hand, with no lease: one added file {path}, titled exactly {task};')
+              if (task not in FINISHED_RESERVED_BOUND or status.get('gap') != task or status.get('state') != 'open'
+                      or status.get('reason') != 'reserved' or not str(status.get('say', '')).startswith(instruction)):
+                  raise ValueError('Desk no longer permits a finished proof without a lease for ' + task)
+          
+          
+          def confirm_finished_permission(c):
+              task = c['task']
+              if task not in FINISHED_RESERVED_BOUND or c['kind'] != 'check':
+                  raise ValueError('Unexpected reserved filing')
+              url='https://pequalnp-desk.pequalnp.workers.dev/desk/row?gap='+task+'&t='+str(time.time_ns())
+              one = paired_json(paired_public_bytes(url,1000000))
+              paired_active(one,(task,))
+              if len(one['gaps']) != 1 or one.get('repo','https://github.com/'+UPSTREAM) != 'https://github.com/'+UPSTREAM:
+                  raise ValueError('Reserved posting missing or ambiguous')
+              row = one['gaps'][0]
+              if (row['id'] != task or row.get('reserved') is not True or row.get('reserved_bound') is not FINISHED_RESERVED_BOUND[task]
+                      or row['file'] != c['file'] or row.get('kind','check') != 'check'
+                      or posting_signature(row) != c['statement']):
+                  raise ValueError('Reserved posting changed')
+              status = paired_json(paired_public_bytes('https://pequalnp.com/desk/step?gap='+task+'&t='+str(time.time_ns()),100000))
+              check_directive(task,status)
+          
+          def restart_fork_advisory(candidate):
+              proofs = {
+                  'L-meta-125058': (678, '3ad105e02d263b30ead63a0dfb6ecd7ce50f2378'),
+                  'L-meta-74701': (680, '56d49b43dc571c3a0269188d6ae48d8140f4358d'),
+              }
+              task = candidate['restart_fork_advisory']
+              require(task in proofs and 0 <= candidate['until'] - time.time() <= 300,
+                      'Unexpected or expired advisory retry')
+              number, head = proofs[task]
+              ref = 'pnp/' + task.lower() + '-standard'
+              path = FORK_API + 'pulls/' + str(number)
+          
+              def identity():
+                  pr = api(path)
+                  require(pr['number'] == number and pr['user']['login'] == '0xshuzo'
+                          and pr['title'] == task+' advisory check' and pr['commits'] == 1 and pr['changed_files'] == 1
+                          and all(pr[s]['repo']['id'] == 1468906053 and pr[s]['repo']['full_name'] == FORK for s in ('head','base'))
+                          and pr['head']['sha'] == head and pr['head']['ref'] == ref
+                          and pr['base']['sha'] == '71579dacfbbb30242afd3372edf52998869a411e'
+                          and pr['base']['ref'] == 'pnp-advisory-bf660a130eeb-own-pr' and not pr['merged'],
+                          'Fork advisory PR identity changed')
+                  return pr['state']
+          
+              def change(state):
+                  result = gh('api', '--hostname', 'github.com', '--method', 'PATCH', path, '-f', 'state=' + state, check=False)
+                  require(identity() == state, 'GitHub did not confirm advisory state ' + state + ' (CLI exit ' + str(result.returncode) + ')')
+          
+              require(identity() == 'open', 'Fork advisory PR is already closed')
+              status = paired_json(paired_public_bytes('https://pequalnp.com/desk/step?gap='+task+'&t='+str(time.time_ns()),100000))
+              check_directive(task, status)
+              runs = api(FORK_API + 'actions/workflows/429002709/runs?' + urlencode(dict(event='pull_request',per_page=100,t=time.time_ns())))
+              matches = [v['id'] for v in runs['workflow_runs'] if v['head_sha'] == head and v['head_branch'] == ref and v['path'] == '.github/workflows/advisory.yml']
+              if matches:
+                  print('FORK_ADVISORY_PRESENT', number, head, matches, flush=True)
+                  return
+              try:
+                  change('closed')
+              finally:
+                  if identity() == 'closed':
+                      change('open')
+              print('FORK_ADVISORY_REOPENED', number, head, flush=True)
+          
           """Read the project checker's accepted reduction and validate its rendered children."""
           
           from collections.abc import Iterable
@@ -1517,7 +1594,9 @@ jobs:
                   if 'native_input_refs' in CANDIDATE:
                       require(CANDIDATE=={'native_input_refs':'20261129-19'}, 'Unexpected native cohort selection')
                       return named_fork_refs(NATIVE_INPUT_REFS_20261129)
-                  if 'cleanup_refs' in CANDIDATE:
+                  if 'restart_fork_advisory' in CANDIDATE:
+                      restart_fork_advisory(CANDIDATE)
+                  elif 'cleanup_refs' in CANDIDATE:
                       fork_refs_in_upstream_prs(CANDIDATE.get('cleanup_branches',[]),CANDIDATE.get('standard_heads'))
                   elif 'inspect_tables' in CANDIDATE:
                       for entry in CANDIDATE['inspect_tables']:
@@ -1538,7 +1617,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-eb6f5c728714', 'pnp/verify-lemmas-ea012b30a503', 'pnp/verify-lemmas-ea46e272e00a', 'pnp/verify-lemmas-ea584ffa6288', 'pnp/verify-lemmas-eae3107f7427', 'pnp/verify-lemmas-eb4904c161ba', 'pnp/verify-lemmas-eb74cf928c5c', 'pnp/verify-lemmas-eb750e7c755f']}
+          CANDIDATE = {'restart_fork_advisory': 'L-meta-74701', 'until': 1796233400}
           
           if __name__ == '__main__':
               main()
