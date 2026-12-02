@@ -1536,7 +1536,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'advisory': {'task': 'L-pcx-620', 'leased_task': 'L-pcx-620', 'proof': '4646b21cdfff5cff2475c2121d0264d7e9e9a348', 'head_ref': 'pnp/l-pcx-620-g1796175035', 'base_pr': 655, 'advisory_pr': 656, 'base_ref': 'pnp-base-69ee82684678', 'base_sha': '69ee826846787e701151d7c281aacf8acab5bbd3', 'advisory_ref': 'pnp-advisory-69ee82684678-own-pr', 'advisory_sha': 'af98f808140e819862c8bd6cab383f974d7f6176'}, 'ci_attempt': 1, 'task': 'L-pcx-620', 'defer_competing_table': False, 'leased_task': 'L-pcx-620', 'file': 'lean/PEqualNP/Outside/L_pcx_620.lean', 'branch': 'pnp/l-pcx-620-g1796175035', 'kind': 'check', 'run': '46790377185', 'ci_sha': '4646b21cdfff5cff2475c2121d0264d7e9e9a348', 'desk_prs': [], 'sha': '4646b21cdfff5cff2475c2121d0264d7e9e9a348', 'base': '69ee826846787e701151d7c281aacf8acab5bbd3', 'blob': '5d742911b70dcca3eb9677ce15fd11fd0e7d1dc8', 'statement': '78bc55ea346195be62a684ecfb1ea46bfe5b8871ca16ba74b7774acc786a79a2', 'until': 1796176879}
+          CANDIDATE = {'inspect_tables': [{'step': 'L-lib-6540', 'prs': []}]}
           
           if __name__ == '__main__':
               main()
