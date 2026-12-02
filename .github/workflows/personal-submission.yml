@@ -1536,7 +1536,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'advisory': {'task': 'L-gct-137', 'leased_task': 'L-gct-137', 'proof': 'ca695ca02572dce86393dc3e9006665ecc299c1f', 'head_ref': 'pnp/l-gct-137-g1796186498', 'base_pr': 663, 'advisory_pr': 664, 'base_ref': 'pnp-base-70661bcee8c5', 'base_sha': '70661bcee8c59822549f877cbca3157999c56bd8', 'advisory_ref': 'pnp-advisory-70661bcee8c5-own-pr', 'advisory_sha': 'f4ce54b8b3b6c6da0ab30401f7179498cdfb93a4'}, 'ci_attempt': 1, 'task': 'L-gct-137', 'defer_competing_table': False, 'leased_task': 'L-gct-137', 'file': 'lean/PEqualNP/Outside/L_gct_137.lean', 'branch': 'pnp/l-gct-137-g1796186498', 'kind': 'check', 'run': '46811853628', 'ci_sha': 'ca695ca02572dce86393dc3e9006665ecc299c1f', 'desk_prs': [], 'sha': 'ca695ca02572dce86393dc3e9006665ecc299c1f', 'base': '70661bcee8c59822549f877cbca3157999c56bd8', 'blob': '3700f8f898ba9f83d7eceac780efb302e865bc5c', 'statement': '4242932851354b42fc64ed4cb016efcc8cc4de7cfde6f2c96af4a7741ab53d03', 'until': 1796187212}
+          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-e8e42812206a', 'pnp/verify-lemmas-e9116aad9e7a', 'pnp/verify-lemmas-e8e4d3557959', 'pnp/verify-lemmas-e8fc839fb06f', 'pnp/verify-lemmas-e90f58bd2044', 'pnp/verify-lemmas-e914c5cf629a', 'pnp/verify-lemmas-e91badb5d528', 'pnp/verify-lemmas-e91f6b6c22b1']}
           
           if __name__ == '__main__':
               main()
