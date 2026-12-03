@@ -17,6 +17,42 @@ jobs:
           PNP_PERSONAL_CREDENTIAL: ${{ secrets.PNP_UPSTREAM_TOKEN }}
         shell: python
         run: |
+          FINISHED_RESERVED_BOUND = {
+              'L-meta-115688': True,
+              'L-meta-130729': True,
+              'L-meta-115692': False,
+              'L-pcx-726': False,
+              'L-meta-74701': False,
+              'L-meta-125058': True,
+          }
+          
+          
+          def check_directive(task, status):
+              path = 'lean/PEqualNP/Outside/' + task.replace('-', '_') + '.lean'
+              instruction = (f'Reserved: the desk leases this step to nobody. Already hold a finished proof of it? '
+                             f'Open your pull request by hand, with no lease: one added file {path}, titled exactly {task};')
+              if (task not in FINISHED_RESERVED_BOUND or status.get('gap') != task or status.get('state') != 'open'
+                      or status.get('reason') != 'reserved' or not str(status.get('say', '')).startswith(instruction)):
+                  raise ValueError('Desk no longer permits a finished proof without a lease for ' + task)
+          
+          
+          def confirm_finished_permission(c):
+              task = c['task']
+              if task not in FINISHED_RESERVED_BOUND or c['kind'] != 'check':
+                  raise ValueError('Unexpected reserved filing')
+              url='https://pequalnp-desk.pequalnp.workers.dev/desk/row?gap='+task+'&t='+str(time.time_ns())
+              one = paired_json(paired_public_bytes(url,1000000))
+              paired_active(one,(task,))
+              if len(one['gaps']) != 1 or one.get('repo','https://github.com/'+UPSTREAM) != 'https://github.com/'+UPSTREAM:
+                  raise ValueError('Reserved posting missing or ambiguous')
+              row = one['gaps'][0]
+              if (row['id'] != task or row.get('reserved') is not True or row.get('reserved_bound') is not FINISHED_RESERVED_BOUND[task]
+                      or row['file'] != c['file'] or row.get('kind','check') != 'check'
+                      or posting_signature(row) != c['statement']):
+                  raise ValueError('Reserved posting changed')
+              status = paired_json(paired_public_bytes('https://pequalnp.com/desk/step?gap='+task+'&t='+str(time.time_ns()),100000))
+              check_directive(task,status)
+          
           """Read the project checker's accepted reduction and validate its rendered children."""
           
           from collections.abc import Iterable
@@ -1540,7 +1576,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-advisory-d4827405464f-own-pr': '59a3959ae10b5e5748b7ac04b723c17588b6f915'}}
+          CANDIDATE = {'advisory': {'task': 'L-meta-130729', 'leased_task': 'L-meta-130729', 'proof': '3df930485ab1e011ad05ccdcec81d9e4bf05808d', 'head_ref': 'pnp/l-meta-130729-standard', 'base_pr': 693, 'advisory_pr': 694, 'base_ref': 'pnp-base-de0e430be3a8', 'base_sha': 'de0e430be3a89fd1997736069fad790e802716bf', 'advisory_ref': 'pnp-advisory-de0e430be3a8-own-pr', 'advisory_sha': 'da934c5dab6f044cd43e569f3566a46d4cf580a7'}, 'ci_attempt': 1, 'task': 'L-meta-130729', 'reserved_finished': True, 'file': 'lean/PEqualNP/Outside/L_meta_130729.lean', 'branch': 'pnp/l-meta-130729-standard', 'kind': 'check', 'run': '47011176456', 'ci_sha': '3df930485ab1e011ad05ccdcec81d9e4bf05808d', 'desk_prs': [147178], 'sha': '3df930485ab1e011ad05ccdcec81d9e4bf05808d', 'base': 'de0e430be3a89fd1997736069fad790e802716bf', 'blob': 'e1334b77e92ebf9f2818adba0f06ecc08e664809', 'statement': '0ca9a92feb29cfa2274bd7817083ad91fd3e4cb034957b7cc9ade709ba6b1c71', 'until': 1796261639}
           
           if __name__ == '__main__':
               main()
