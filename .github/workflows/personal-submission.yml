@@ -1540,7 +1540,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-advisory-de0e430be3a8-own-pr': 'da934c5dab6f044cd43e569f3566a46d4cf580a7', 'pnp-advisory-de8fc4870723-own-pr': '63cb2d2696a38840918c5751b04f65edc0a94038', 'pnp-advisory-dff0c4c42198-own-pr': 'f575c1f385fa86f59ca67fd902b62541ea642b1c', 'pnp-advisory-e349cd3f93b3-own-pr': 'd0121ce6026ca8bc5b18134570343c1376b8b3c2'}}
+          CANDIDATE = {'advisory': {'task': 'L-lib-20595', 'leased_task': 'L-lib-20595', 'proof': '896bff5e36230037bcca2acc7a0e60611452547c', 'head_ref': 'pnp/l-lib-20595-g1796385613', 'base_pr': 697, 'advisory_pr': 698, 'base_ref': 'pnp-base-c04ffc77d3a0', 'base_sha': 'c04ffc77d3a0fef32c45e0d96f58fdc1fb12a184', 'advisory_ref': 'pnp-advisory-c04ffc77d3a0-own-pr', 'advisory_sha': '29aa8a1855fdd3ce6a9d534207c2be93e41864a8'}, 'ci_attempt': 1, 'task': 'L-lib-20595', 'defer_competing_table': False, 'leased_task': 'L-lib-20595', 'file': 'lean/PEqualNP/Outside/L_lib_20595.lean', 'branch': 'pnp/l-lib-20595-g1796385613', 'kind': 'check', 'run': '47330427110', 'ci_sha': '896bff5e36230037bcca2acc7a0e60611452547c', 'desk_prs': [], 'sha': '896bff5e36230037bcca2acc7a0e60611452547c', 'base': 'c04ffc77d3a0fef32c45e0d96f58fdc1fb12a184', 'blob': 'e227689b49ce3c7485082073c7da8aaa07b384b7', 'statement': '3e8879c37ef5613c53cf8bd0fe778bfb0ae71c257371a344df9240b6dca6c05a', 'until': 1796386366}
           
           if __name__ == '__main__':
               main()
