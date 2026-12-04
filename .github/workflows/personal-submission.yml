@@ -1540,7 +1540,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-ed0d3d346d6c', 'pnp/verify-lemmas-ecd86be7b0d6', 'pnp/verify-lemmas-ecec08492a2b', 'pnp/verify-lemmas-ed0b68e587fb', 'pnp/verify-lemmas-ed191082d114', 'pnp/verify-lemmas-ed2211e351d9', 'pnp/verify-lemmas-ed25c501d9d6', 'pnp/verify-lemmas-ed29038c9e65']}
+          CANDIDATE = {'advisory': {'task': 'L-lib-21350', 'leased_task': 'L-lib-21350', 'proof': '60d98edfb027d03bc5b6d1dc1cf90655133dd367', 'head_ref': 'pnp/l-lib-21350-g1796393561', 'base_pr': 699, 'advisory_pr': 700, 'base_ref': 'pnp-base-b4c9f566e47c', 'base_sha': 'b4c9f566e47c3307830130d76eba45f7a6067bbb', 'advisory_ref': 'pnp-advisory-b4c9f566e47c-own-pr', 'advisory_sha': '7e18b847b0b82b09bb6f182ba96cfb06cfc86c2c'}, 'ci_attempt': 1, 'task': 'L-lib-21350', 'defer_competing_table': False, 'leased_task': 'L-lib-21350', 'file': 'lean/PEqualNP/Outside/L_lib_21350.lean', 'branch': 'pnp/l-lib-21350-g1796393561', 'kind': 'check', 'run': '47351771020', 'ci_sha': '60d98edfb027d03bc5b6d1dc1cf90655133dd367', 'desk_prs': [], 'sha': '60d98edfb027d03bc5b6d1dc1cf90655133dd367', 'base': 'b4c9f566e47c3307830130d76eba45f7a6067bbb', 'blob': '0e2d73a9ba98f921b82df07ea594f24c9ebb2749', 'statement': '6828e4f6060f0902010f583c51515be6c4467ab67fdae4b3331164c76b2929c1', 'until': 1796394408}
           
           if __name__ == '__main__':
               main()
