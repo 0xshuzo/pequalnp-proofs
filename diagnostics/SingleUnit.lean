@@ -1,0 +1,543 @@
+import PEqualNP.Defs
+
+namespace PEqualNP.Outside.L_pcx_165.UnitMinor
+open PEqualNP.ProofComplexity Finset
+abbrev Big := Fin 5 × Fin 4
+abbrev Small := Fin 4 × Fin 3
+def pigeon (m n : Nat) (i : Fin m) : Clause (Fin m × Fin n) := univ.image (fun j => ((i,j),true))
+def collision (m n : Nat) (i k : Fin m) (j : Fin n) : Clause (Fin m × Fin n) :=
+  {((i,j),false),((k,j),false)}
+def raw (m n : Nat) : Finset (Clause (Fin m × Fin n)) :=
+  (univ.image (pigeon m n)) ∪
+    ((univ.filter (fun v : Fin m × Fin m × Fin n => v.1≠v.2.1)).image
+       (fun v => collision m n v.1 v.2.1 v.2.2))
+theorem raw_spec {m n : Nat} {C : Clause (Fin m×Fin n)} : C∈raw m n ↔ C∈PHP m n := by
+  simp only [raw,mem_union,mem_image,mem_univ,mem_filter,true_and]
+  constructor
+  · rintro (⟨i,rfl⟩|⟨⟨i,k,j⟩,ne,rfl⟩)
+    · exact Or.inl ⟨i,rfl⟩
+    · exact Or.inr ⟨i,k,j,ne,rfl⟩
+  · rintro (⟨i,rfl⟩|⟨i,k,j,ne,rfl⟩)
+    · exact Or.inl ⟨i,rfl⟩
+    · exact Or.inr ⟨⟨i,k,j⟩,ne,rfl⟩
+
+def translate {A B : Type} [DecidableEq B] (f : A→Option (B×Bool)) (z : A×Bool) :
+    Finset (B×Bool) :=
+  match f z.1 with
+  | none => ∅
+  | some (w,s) => {(w,if z.2 then s else !s)}
+def body {A B : Type} [DecidableEq B] (f : A→Option (B×Bool)) (c : Clause A) :=
+  c.biUnion (translate f)
+def paid {A B : Type} [DecidableEq A] [DecidableEq B] (pin : A→Bool) (f : A→Option (B×Bool)) (c : Clause A) : Bool :=
+  decide (∀ z∈c, f z.1=none → z.2=pin z.1) &&
+    decide (∀ z∈body f c, (z.1,!z.2)∉body f c)
+
+end PEqualNP.Outside.L_pcx_165.UnitMinor
+namespace PEqualNP.Outside.L_pcx_165.UnitMinor
+open PEqualNP.ProofComplexity Finset
+variable {A B : Type} [DecidableEq A] [DecidableEq B]
+def flip (y : B×Bool) : B×Bool := (y.1,!y.2)
+theorem twice (y : B×Bool) : flip (flip y)=y := by rcases y with ⟨a,b⟩; cases b <;> rfl
+def Good (pin : A→Bool) (f : A→Option (B×Bool)) (c : Clause A) : Prop :=
+  (∀ z∈c, f z.1=none → z.2=pin z.1) ∧ (∀ z∈body f c, flip z∉body f c)
+def Join {T : Type} [DecidableEq T] (p n : Clause T) (w : T) :=
+  p.erase (w,true) ∪ n.erase (w,false)
+theorem monoBody (f : A→Option (B×Bool)) {a b : Clause A} (inc : a⊆b) :
+    body f a⊆body f b := by
+  intro z h
+  obtain ⟨v,hv,mem⟩:=mem_biUnion.mp h
+  exact mem_biUnion.mpr ⟨v,inc hv,mem⟩
+theorem peeled {f : A→Option (B×Bool)} {c r : Clause A} {w : A×Bool}
+    (inc : c.erase w⊆r) (z : B×Bool) (hz : z∈body f c) : z∈body f r ∨ z∈translate f w := by
+  obtain ⟨v,hv,mem⟩:=mem_biUnion.mp hz
+  by_cases eq : v=w
+  · exact Or.inr (eq ▸ mem)
+  · exact Or.inl (mem_biUnion.mpr ⟨v,inc (mem_erase.mpr ⟨eq,hv⟩),mem⟩)
+theorem fixedClean {pin : A→Bool} {f : A→Option (B×Bool)} {c r : Clause A} {w : A×Bool}
+    (inc : c.erase w⊆r) (hr : Good pin f r) (rightBit : f w.1=none → w.2=pin w.1) :
+    ∀ z∈c, f z.1=none → z.2=pin z.1 := by
+  intro z mem off
+  by_cases eq : z=w
+  · subst z; exact rightBit off
+  · exact hr.1 z (inc (mem_erase.mpr ⟨eq,mem⟩)) off
+theorem boundedClean {pin : A→Bool} {f : A→Option (B×Bool)} {c r : Clause A}
+    (ok : ∀ z∈c, f z.1=none → z.2=pin z.1) (hr : Good pin f r) (inc : body f c⊆body f r) :
+    Good pin f c := ⟨ok,fun z hz opp=> hr.2 z (inc hz) (inc opp)⟩
+theorem extraClean {pin : A→Bool} {f : A→Option (B×Bool)} {c r : Clause A} {v : B×Bool}
+    (ok : ∀ z∈c, f z.1=none → z.2=pin z.1) (hr : Good pin f r)
+    (inc : ∀ z∈body f c, z∈body f r ∨ z=v) (opp : flip v∉body f r) : Good pin f c := by
+  refine ⟨ok,?_⟩
+  intro z hz hy
+  rcases inc z hz with h|e
+  · rcases inc (flip z) hy with hh|eq
+    · exact hr.2 _ h hh
+    · have zz : flip v=z := by rw [←eq,twice]
+      exact opp (zz.symm ▸ h)
+  · subst z
+    rcases inc (flip v) hy with hh|eq
+    · exact opp hh
+    · rcases v with ⟨i,b⟩; cases b <;> simp [flip] at eq
+
+theorem localstep {pin : A→Bool} {f : A→Option (B×Bool)} {p n : Clause A} {w : A}
+    (hr : Good pin f (Join p n w)) :
+    (Good pin f p ∧ body f p⊆body f (Join p n w)) ∨
+    (Good pin f n ∧ body f n⊆body f (Join p n w)) ∨
+    (∃v : B×Bool, f w=some v ∧ Good pin f p ∧ Good pin f n ∧
+      (∀z∈body f p, z∈body f (Join p n w) ∨ z=v) ∧
+      (∀z∈body f n, z∈body f (Join p n w) ∨ z=flip v)) := by
+  have lp : p.erase (w,true)⊆Join p n w := fun _ h=>mem_union_left _ h
+  have ln : n.erase (w,false)⊆Join p n w := fun _ h=>mem_union_right _ h
+  cases hw : f w with
+  | none =>
+    cases v : pin w with
+    | true =>
+      have inc : body f p⊆body f (Join p n w) := by
+        intro z hz
+        rcases peeled lp z hz with h|h
+        · exact h
+        · simp [translate,hw] at h
+      exact Or.inl ⟨boundedClean (fixedClean lp hr (fun _=>v.symm)) hr inc,inc⟩
+    | false =>
+      have inc : body f n⊆body f (Join p n w) := by
+        intro z hz
+        rcases peeled ln z hz with h|h
+        · exact h
+        · simp [translate,hw] at h
+      exact Or.inr (Or.inl ⟨boundedClean (fixedClean ln hr (fun _=>v.symm)) hr inc,inc⟩)
+  | some v =>
+    have op := fixedClean lp hr (by intro off; change f w=none at off; rw [hw] at off; contradiction)
+    have on := fixedClean ln hr (by intro off; change f w=none at off; rw [hw] at off; contradiction)
+    have bp : ∀z∈body f p, z∈body f (Join p n w) ∨ z=v := by
+      intro z hz
+      rcases peeled lp z hz with a|b
+      · exact Or.inl a
+      · right; rcases v with ⟨i,bv⟩; simpa [translate,hw] using b
+    have bn : ∀z∈body f n, z∈body f (Join p n w) ∨ z=flip v := by
+      intro z hz
+      rcases peeled ln z hz with a|b
+      · exact Or.inl a
+      · right; rcases v with ⟨i,bv⟩; simpa [translate,hw,flip] using b
+    by_cases a : v∈body f (Join p n w)
+    · have inc : body f p⊆body f (Join p n w) := by
+        intro z hz; rcases bp z hz with ok|rfl; exact ok; exact a
+      exact Or.inl ⟨boundedClean op hr inc,inc⟩
+    by_cases b : flip v∈body f (Join p n w)
+    · have inc : body f n⊆body f (Join p n w) := by
+        intro z hz; rcases bn z hz with ok|rfl; exact ok; exact b
+      exact Or.inr (Or.inl ⟨boundedClean on hr inc,inc⟩)
+    exact Or.inr (Or.inr ⟨v,rfl,extraClean op hr bp b,extraClean on hr bn (by simpa [twice] using a),bp,bn⟩)
+end PEqualNP.Outside.L_pcx_165.UnitMinor
+namespace PEqualNP.Outside.L_pcx_165.UnitMinor
+open PEqualNP.ProofComplexity Finset
+variable {A B : Type} [DecidableEq A] [DecidableEq B]
+abbrev Mark (T : Type) := T × Clause T
+inductive History (F : Set (Clause A)) : List (Clause A) → List (Mark A) → Prop
+  | nil : History F [] []
+  | ax {t tags c} : History F t tags → c∈F → History F (c::t) tags
+  | res {t tags p n w} : History F t tags → p∈t → n∈t → (w,true)∈p → (w,false)∈n →
+    History F (Join p n w::t) ((w,Join p n w)::tags)
+
+theorem mark {F : Set (Clause A)} {t : List (Clause A)} (h : IsDerivation F t) :
+    ∃tags, History F t tags := by
+  induction h with
+  | nil => exact ⟨_,History.nil⟩
+  | ax prev ax ih => obtain ⟨tags,h⟩:=ih; exact ⟨_,History.ax h ax⟩
+  | res prev mp mn step ih =>
+    obtain ⟨tags,h⟩:=ih
+    obtain ⟨w,pp,nn,rfl⟩:=step
+    exact ⟨_,History.res h mp mn pp nn⟩
+
+noncomputable def fee (pin : A→Bool) (f : A→Option (B×Bool)) (m : Mark A) : Nat := by
+  classical
+  exact if (f m.1).isSome=true ∧ Good pin f m.2 then 1 else 0
+
+def Covers (pin : A→Bool) (f : A→Option (B×Bool)) (s : List (Clause B)) (c : Clause A) :=
+  Good pin f c → ∃d∈s, d⊆body f c
+theorem push {s : List (Clause B)} {F : Set (Clause B)} (hs : IsDerivation F s)
+    {a b : Clause B} (ma : a∈s) (mb : b∈s) {y : B×Bool} (pa : y∈a) (nb : flip y∈b) :
+    IsDerivation F ((a.erase y ∪ b.erase (flip y))::s) := by
+  rcases y with ⟨w,k⟩
+  cases k with
+  | false =>
+    apply IsDerivation.res hs mb ma
+    exact ⟨w,nb,pa,Finset.union_comm _ _⟩
+  | true =>
+    apply IsDerivation.res hs ma mb
+    exact ⟨w,pa,nb,rfl⟩
+
+theorem compiler (pin : A→Bool) {F : Set (Clause A)} {G : Set (Clause B)} (f : A→Option (B×Bool))
+    (seeds : List (Clause B)) (start : IsDerivation G seeds)
+    (imageAx : ∀c∈F, Covers pin f seeds c) {t marks} (hist : History F t marks) :
+    ∃s, IsDerivation G s ∧ s.length≤seeds.length+(marks.map (fee pin f)).sum ∧
+      (∀ c∈seeds, c∈s) ∧ (∀c∈t, Covers pin f s c) := by
+  classical
+  induction hist with
+  | nil => exact ⟨seeds,start,by simp,fun _ h=>h,by simp⟩
+  | @ax t marks c hist ax ih =>
+    obtain ⟨s,hs,size,inc,rep⟩:=ih
+    refine ⟨s,hs,size,inc,?_⟩
+    intro d mem hd
+    rcases List.mem_cons.mp mem with rfl|old
+    · obtain ⟨r,m,le⟩:=imageAx _ ax hd
+      exact ⟨r,inc _ m,le⟩
+    · exact rep _ old hd
+  | @res t marks p n w hist mp mn pp nn ih =>
+    obtain ⟨s,hs,size,inc,rep⟩:=ih
+    let R := Join p n w
+    have oldSize : s.length≤seeds.length+(((w,R)::marks).map (fee pin f)).sum := by
+      simp only [List.map_cons,List.sum_cons]; omega
+    have keep (head : Covers pin f s R) :
+        ∃s', IsDerivation G s' ∧ s'.length≤seeds.length+(((w,R)::marks).map (fee pin f)).sum ∧
+          (∀c∈seeds,c∈s') ∧ ∀c∈R::t,Covers pin f s' c :=
+      ⟨s,hs,oldSize,inc,fun c m=>by rcases List.mem_cons.mp m with rfl|old; exact head; exact rep c old⟩
+    by_cases ok : Good pin f R
+    · rcases localstep ok with ⟨gp,sub⟩|⟨gn,sub⟩|⟨v,eq,gp,gn,ip,in'⟩
+      · obtain ⟨d,m,dd⟩:=rep _ mp gp
+        exact keep (fun _=>⟨d,m,fun _ h=>sub (dd h)⟩)
+      · obtain ⟨d,m,dd⟩:=rep _ mn gn
+        exact keep (fun _=>⟨d,m,fun _ h=>sub (dd h)⟩)
+      · obtain ⟨a,ma,aa⟩:=rep _ mp gp
+        obtain ⟨b,mb,bb⟩:=rep _ mn gn
+        by_cases ap : a⊆body f R
+        · exact keep (fun _=>⟨a,ma,ap⟩)
+        by_cases bp : b⊆body f R
+        · exact keep (fun _=>⟨b,mb,bp⟩)
+        have pa : v∈a := by
+          by_contra nn
+          exact ap (fun z hz=>by rcases ip z (aa hz) with h|h; exact h; exact (nn (h ▸ hz)).elim)
+        have nb : flip v∈b := by
+          by_contra nn
+          exact bp (fun z hz=>by rcases in' z (bb hz) with h|h; exact h; exact (nn (h ▸ hz)).elim)
+        let d := a.erase v ∪ b.erase (flip v)
+        have sub : d⊆body f R := by
+          intro z hz
+          rcases mem_union.mp hz with h|h
+          · obtain ⟨ne,mem⟩:=mem_erase.mp h
+            exact (ip z (aa mem)).resolve_right ne
+          · obtain ⟨ne,mem⟩:=mem_erase.mp h
+            exact (in' z (bb mem)).resolve_right ne
+        have paidOne : fee pin f (w,R)=1 := by simp [fee,eq,ok]
+        refine ⟨d::s,push hs ma mb pa nb,?_,fun c m=>List.mem_cons_of_mem _ (inc c m),?_⟩
+        · change s.length+1 ≤ seeds.length + (fee pin f (w,R) + (marks.map (fee pin f)).sum)
+          rw [paidOne]
+          omega
+        · intro c mem hc
+          rcases List.mem_cons.mp mem with rfl|old
+          · exact ⟨d,List.mem_cons_self,sub⟩
+          · obtain ⟨e,ee,le⟩:=rep _ old hc
+            exact ⟨e,List.mem_cons_of_mem _ ee,le⟩
+    · exact keep (fun h=>(ok h).elim)
+end PEqualNP.Outside.L_pcx_165.UnitMinor
+namespace PEqualNP.Outside.L_pcx_165.UnitMinor
+open PEqualNP.ProofComplexity Finset
+theorem listRaw {V : Type} [DecidableEq V] (F : Set (Clause V)) (s : List (Clause V))
+    (ok : ∀c∈s,c∈F) : IsDerivation F s := by
+  induction s with
+  | nil => exact IsDerivation.nil
+  | cons c s ih =>
+    exact IsDerivation.ax (ih (fun d h=>ok d (List.mem_cons_of_mem c h))) (ok c List.mem_cons_self)
+theorem goodPaid {pin : Big→Bool} {f : Big→Option (Small×Bool)} {c : Clause Big} (h : Good pin f c) :
+    paid pin f c=true := by
+  simp only [paid,Bool.and_eq_true,decide_eq_true_eq]
+  exact h
+theorem littleSize : (raw 4 3).card=22 := by decide +kernel
+
+def pin (z : Big) : Bool := decide (z≠((0,0) : Big))
+def small (z : Big) : Option (Small×Bool) :=
+  if z.1.val < 1 ∨ z.2.val < 1 then none else
+    some ((⟨(z.1.val-1)%4,Nat.mod_lt _ (by decide)⟩,⟨(z.2.val-1)%3,Nat.mod_lt _ (by decide)⟩),true)
+def unit : Clause Big := {(((0,0) : Big),false)}
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 2500000 in
+theorem mapped : ((raw 5 4).filter (fun c=>paid pin small c)).image (body small)=raw 4 3 := by decide +kernel
+theorem unitFree : Good pin small unit := by
+  exact (by decide +kernel : paid pin small unit = true) |> fun h => by
+    simpa [paid,Good,flip] using h
+theorem unitBody : body small unit=∅ := by decide +kernel
+
+theorem unitPrefix {π : List (Clause Big)} (hp : IsDerivation (PHP 5 4) π) (hu : unit∈π) :
+    ∃ marks, History (PHP 5 4) π marks ∧ ∃ ρ : List (Clause Small),
+      IsRefutation (PHP 4 3) ρ ∧ ρ.length≤22+(marks.map (fee pin small)).sum := by
+  classical
+  obtain ⟨ms,hist⟩ := mark hp
+  let seed := (raw 4 3).toList
+  have seeds : IsDerivation (PHP 4 3) seed := listRaw _ _ (fun c m=>raw_spec.mp (Finset.mem_toList.mp m))
+  have axs : ∀c∈PHP 5 4, Covers pin small seed c := by
+    intro c hc gc
+    have h : body small c ∈ ((raw 5 4).filter (fun q=>paid pin small q)).image (body small) :=
+      mem_image.mpr ⟨c,mem_filter.mpr ⟨raw_spec.mpr hc,goodPaid gc⟩,rfl⟩
+    rw [mapped] at h
+    exact ⟨_,Finset.mem_toList.mpr h,fun _ m=>m⟩
+  obtain ⟨s,hs,size,_,rep⟩ := compiler pin small seed seeds axs hist
+  obtain ⟨d,md,inc⟩ := rep _ hu unitFree
+  rw [unitBody] at inc
+  have eq : d=∅ := Finset.subset_empty.mp inc
+  exact ⟨ms,hist,s,⟨hs,eq ▸ md⟩,by simpa [seed,littleSize] using size⟩
+end PEqualNP.Outside.L_pcx_165.UnitMinor
+
+namespace PEqualNP.Outside.L_pcx_165.UnitRaws
+open PEqualNP.ProofComplexity
+abbrev V := Fin 5 × Fin 4
+abbrev C := Clause V
+def bits (word : Nat) (z : V) := word.testBit (4*z.1.val+z.2.val)
+def pigeon (p : Fin 5) : C := Finset.univ.image (fun h : Fin 4 => ((p,h),true))
+def coll (p q : Fin 5) (h : Fin 4) : C := {((p,h),false),((q,h),false)}
+def fails (s : V → Bool) (A : C) := ∀ l∈A,s l.1≠l.2
+def ax : Fin 45 → C
+  | 0 => pigeon 0
+  | 1 => pigeon 1
+  | 2 => pigeon 2
+  | 3 => pigeon 3
+  | 4 => pigeon 4
+  | 5 => coll 0 1 0
+  | 6 => coll 0 2 0
+  | 7 => coll 0 3 0
+  | 8 => coll 0 4 0
+  | 9 => coll 1 2 0
+  | 10 => coll 1 3 0
+  | 11 => coll 1 4 0
+  | 12 => coll 2 3 0
+  | 13 => coll 2 4 0
+  | 14 => coll 3 4 0
+  | 15 => coll 0 1 1
+  | 16 => coll 0 2 1
+  | 17 => coll 0 3 1
+  | 18 => coll 0 4 1
+  | 19 => coll 1 2 1
+  | 20 => coll 1 3 1
+  | 21 => coll 1 4 1
+  | 22 => coll 2 3 1
+  | 23 => coll 2 4 1
+  | 24 => coll 3 4 1
+  | 25 => coll 0 1 2
+  | 26 => coll 0 2 2
+  | 27 => coll 0 3 2
+  | 28 => coll 0 4 2
+  | 29 => coll 1 2 2
+  | 30 => coll 1 3 2
+  | 31 => coll 1 4 2
+  | 32 => coll 2 3 2
+  | 33 => coll 2 4 2
+  | 34 => coll 3 4 2
+  | 35 => coll 0 1 3
+  | 36 => coll 0 2 3
+  | 37 => coll 0 3 3
+  | 38 => coll 0 4 3
+  | 39 => coll 1 2 3
+  | 40 => coll 1 3 3
+  | 41 => coll 1 4 3
+  | 42 => coll 2 3 3
+  | 43 => coll 2 4 3
+  | _ => coll 3 4 3
+def key (i : Fin 26) : Fin 45 := ![1, 2, 3, 4, 5, 6, 7, 8, 19, 20, 21, 22, 23, 24, 29, 30, 31, 32, 33, 34, 39, 40, 41, 42, 43, 44] i
+def word (i : Fin 26) : Nat := ![541185, 540705, 525345, 33825, 541201, 540961, 529441, 99361, 541217, 533537, 164897, 533057, 164417, 141377, 533569, 541249, 295489, 541729, 295969, 280609, 272513, 295553, 541313, 296993, 542753, 558113] i
+theorem rowsListed : ∀ p : Fin 5, ∃ i : Fin 45, ax i=pigeon p := by
+  intro p; fin_cases p <;> first | exact ⟨0,rfl⟩ | exact ⟨1,rfl⟩ | exact ⟨2,rfl⟩ | exact ⟨3,rfl⟩ | exact ⟨4,rfl⟩
+theorem colsListed : ∀ (p q : Fin 5) (h : Fin 4), p≠q → ∃ i : Fin 45, ax i=coll p q h := by
+  intro p q h ne
+  fin_cases p <;> fin_cases q <;> first | exact False.elim (ne rfl) | (fin_cases h <;> decide +kernel)
+theorem listed {A : C} (raw : A ∈ PHP 5 4) : ∃ i : Fin 45, ax i=A := by
+  rcases raw with ⟨p,rfl⟩ | ⟨p,q,h,ne,rfl⟩
+  · exact rowsListed p
+  · exact colsListed p q h ne
+
+def misses (w : Nat) (A : C) := decide (∀ l : V × Bool, l∈A → bits w l.1≠l.2)
+theorem misses_iff {w : Nat} {A : C} : misses w A=true ↔ fails (bits w) A := by
+  simp [misses,fails]
+
+theorem one (i : Fin 26) : bits (word i) (0,0)=true := by fin_cases i <;> decide +kernel
+theorem unique (i : Fin 26) (j : Fin 45) (h : misses (word i) (ax j)=true) : j=key i := by
+  have checked : ∀ (k : Fin 26), (List.finRange 45).all
+      (fun j => !(misses (word k) (ax j)) || j==key k)=true := by
+    intro k; fin_cases k <;> decide +kernel
+  have q := (List.all_eq_true.mp (checked i)) j (by simp)
+  simpa [h] using q
+theorem labels : Function.Injective (fun i : Fin 26 => ax (key i)) := by
+  intro a b
+  have checked : ∀ i : Fin 26, (List.finRange 26).all
+      (fun j=> decide (ax (key i) ≠ ax (key j)) || i==j)=true := by
+    intro i; fin_cases i <;> decide +kernel
+  intro e
+  have q := (List.all_eq_true.mp (checked a)) b (by simp)
+  simpa [e] using q
+
+theorem backing {π : List C} {s : V→Bool} {A : C}
+    (d : IsDerivation (PHP 5 4) π) (mem : A∈π) (bad : fails s A) :
+    ∃ B∈π,B∈PHP 5 4 ∧ fails s B := by
+  induction d generalizing A with
+  | nil => simp at mem
+  | @ax l C pre raw ih =>
+    rcases List.mem_cons.mp mem with eq|old
+    · subst A; exact ⟨C,by simp,raw,bad⟩
+    · obtain ⟨B,b,f,k⟩ := ih old bad
+      exact ⟨B,List.mem_cons_of_mem _ b,f,k⟩
+  | @res l C D R pre mc md rule ih =>
+    have prev : ∃ B∈l,B∈PHP 5 4 ∧ fails s B := by
+      rcases List.mem_cons.mp mem with eq|old
+      · subst A
+        obtain ⟨v,_,_,e⟩ := rule
+        cases hv : s v with
+        | false =>
+          apply ih mc
+          intro t ht
+          by_cases pos : t=(v,true)
+          · subst t; simp [hv]
+          · exact bad t (by rw [e];exact Finset.mem_union_left _ (Finset.mem_erase.mpr ⟨pos,ht⟩))
+        | true =>
+          apply ih md
+          intro t ht
+          by_cases neg : t=(v,false)
+          · subst t; simp [hv]
+          · exact bad t (by rw [e];exact Finset.mem_union_right _ (Finset.mem_erase.mpr ⟨neg,ht⟩))
+      · exact ih old bad
+    obtain ⟨B,b,f,k⟩ := prev
+    exact ⟨B,List.mem_cons_of_mem _ b,f,k⟩
+
+end PEqualNP.Outside.L_pcx_165.UnitRaws
+namespace PEqualNP.Outside.L_pcx_165.UnitLedger
+open PEqualNP.ProofComplexity Finset
+open PEqualNP.Outside.L_pcx_165.UnitMinor
+open PEqualNP.Outside.L_pcx_165
+
+theorem parentFails {p n : Clause Big} {v : Big} {s : Big → Bool} (bad : UnitRaws.fails s (Join p n v)) :
+    (s v=false → UnitRaws.fails s p) ∧ (s v=true → UnitRaws.fails s n) := by
+  constructor
+  · intro sv l lm
+    by_cases e : l=(v,true)
+    · subst l; simp [sv]
+    · exact bad _ (Finset.mem_union_left _ (Finset.mem_erase.mpr ⟨e,lm⟩))
+  · intro sv l lm
+    by_cases e : l=(v,false)
+    · subst l; simp [sv]
+    · exact bad _ (Finset.mem_union_right _ (Finset.mem_erase.mpr ⟨e,lm⟩))
+
+theorem rawSites {t marks} (hist : History (PHP 5 4) t marks) :
+    ∃ roots : List (Clause Big), roots.length + marks.length = t.length ∧
+      (∀ A∈roots,A∈PHP 5 4) ∧ ∀ (C : Clause Big), C∈t →
+        ∀ s, UnitRaws.fails s C → ∃ A∈roots,UnitRaws.fails s A := by
+  induction hist with
+  | nil => exact ⟨[],rfl,by simp,by simp⟩
+  | @ax t tags c prev raw ih =>
+    obtain ⟨rs,sz,hf,rep⟩ := ih
+    refine ⟨c::rs,by simp only [List.length_cons]; omega,?_,?_⟩
+    · intro A m
+      rcases List.mem_cons.mp m with rfl|old
+      · exact raw
+      · exact hf _ old
+    · intro C m s fail
+      rcases List.mem_cons.mp m with rfl|old
+      · exact ⟨_,List.mem_cons_self,fail⟩
+      · obtain ⟨A,ma,qa⟩ := rep _ old s fail
+        exact ⟨A,List.mem_cons_of_mem _ ma,qa⟩
+  | @res t tags p n w prev hp hn pp nn ih =>
+    obtain ⟨rs,sz,hf,rep⟩ := ih
+    refine ⟨rs,by simp only [List.length_cons]; omega,hf,?_⟩
+    intro C mem s fail
+    rcases List.mem_cons.mp mem with rfl|old
+    · cases val : s w with
+      | false => exact rep _ hp s ((parentFails fail).1 val)
+      | true => exact rep _ hn s ((parentFails fail).2 val)
+    · exact rep _ old s fail
+
+theorem pivotSite {t marks} (hist : History (PHP 5 4) t marks) {x : Big}
+    {a b : Big→Bool} (same : ∀ z, z≠x → a z=b z)
+    (sep : ∀ D∈PHP 5 4, UnitRaws.fails a D → UnitRaws.fails b D → False) :
+    ∀ C∈t, UnitRaws.fails a C → UnitRaws.fails b C → ∃ m∈marks,m.1=x := by
+  induction hist with
+  | nil => simp
+  | @ax t tags c prev raw ih =>
+    intro A m fa fb
+    rcases List.mem_cons.mp m with rfl|old
+    · exact (sep _ raw fa fb).elim
+    · exact ih _ old fa fb
+  | @res t tags p n w prev hp hn pp nn ih =>
+    intro C mem fa fb
+    have lift (e : ∃ m∈tags,m.1=x) : ∃ m∈(w,Join p n w)::tags,m.1=x := by
+      obtain ⟨m,mm,eq⟩ := e; exact ⟨m,List.mem_cons_of_mem _ mm,eq⟩
+    rcases List.mem_cons.mp mem with rfl|old
+    · by_cases eq : w=x
+      · exact ⟨_,List.mem_cons_self,eq⟩
+      · apply lift
+        have samev := same w eq
+        cases hv : a w with
+        | false => exact ih _ hp ((parentFails fa).1 hv) ((parentFails fb).1 (samev.symm.trans hv))
+        | true => exact ih _ hn ((parentFails fa).2 hv) ((parentFails fb).2 (samev.symm.trans hv))
+    · exact lift (ih _ old fa fb)
+
+def top (i : Fin 4) : Fin 26 := ![0, 1, 2, 3] i
+def bottom (i : Fin 4) : Fin 26 := ![4, 5, 6, 7] i
+def cell (i : Fin 4) : Big := ![(1,0), (2,0), (3,0), (4,0)] i
+theorem cellInj : Function.Injective cell := by decide +kernel
+theorem cellCol (i : Fin 4) : (cell i).2.val<1 := by fin_cases i <;> decide
+theorem twinDiff : ∀ (i : Fin 4) (z : Big), z≠cell i →
+    UnitRaws.bits (UnitRaws.word (top i)) z = UnitRaws.bits (UnitRaws.word (bottom i)) z := by decide +kernel
+theorem keysApart : ∀ i : Fin 4,UnitRaws.key (top i)≠UnitRaws.key (bottom i) := by decide +kernel
+
+theorem failWord (i : Fin 26) : UnitRaws.fails (UnitRaws.bits (UnitRaws.word i)) unit := by
+  intro t mem
+  obtain rfl := Finset.mem_singleton.mp mem
+  simpa using UnitRaws.one i
+theorem chargeColumn (ms : List (Mark Big)) :
+    (ms.map (fee pin small)).sum + (ms.filter (fun m=>decide (m.1.2.val<1))).length ≤ ms.length := by
+  induction ms with
+  | nil => simp
+  | cons m ms ih =>
+    by_cases z : m.1.2.val<1
+    · have free : fee pin small m=0 := by simp [fee,small,z]
+      simp only [List.map_cons,List.sum_cons,free,Nat.zero_add,List.filter_cons,List.length_cons]
+      simp [z] at ih ⊢ <;> omega
+    · have click : fee pin small m ≤ 1 := by unfold fee; split <;> omega
+      simp only [List.map_cons,List.sum_cons,List.filter_cons,List.length_cons]
+      simp [z] at ih ⊢ <;> omega
+
+theorem unitCost {k : Nat} {π : List (Clause Big)} (d : IsDerivation (PHP 5 4) π) (mem : unit∈π)
+    (smallFloor : ∀ ρ : List (Clause Small), IsRefutation (PHP 4 3) ρ → k≤ρ.length) :
+    k+8≤π.length := by
+  classical
+  obtain ⟨ms,H,ρ,refute,size⟩ := unitPrefix d mem
+  obtain ⟨roots,length,raw,sound⟩ := rawSites H
+  have uses (i : Fin 26) : UnitRaws.ax (UnitRaws.key i)∈roots := by
+    obtain ⟨A,al,fail⟩ := sound _ mem _ (failWord i)
+    obtain ⟨j,rfl⟩ := UnitRaws.listed (raw _ al)
+    rw [←UnitRaws.unique i j (UnitRaws.misses_iff.mpr fail)]
+    exact al
+  let f (i : Fin 26) : ↥roots.toFinset := ⟨_,List.mem_toFinset.mpr (uses i)⟩
+  have fi : Function.Injective f := fun _ _ e=>UnitRaws.labels (congrArg Subtype.val e)
+  have card := Fintype.card_le_of_injective f fi
+  have rawCount : 24 ≤ roots.length := by
+    have h : 26≤roots.toFinset.card := by
+      calc
+        24 = Fintype.card (Fin 26) := (Fintype.card_fin _).symm
+        _ ≤ Fintype.card ↥roots.toFinset := card
+        _ = _ := Fintype.card_coe roots.toFinset
+    exact le_trans h (List.toFinset_card_le (l:=roots))
+  let zero := ms.filter (fun m=>decide (m.1.2.val<1))
+  have all4 (i : Fin 4) : ∃ m∈zero,m.1=cell i := by
+    have separate (D : Clause Big) (r : D∈PHP 5 4)
+        (a : UnitRaws.fails (UnitRaws.bits (UnitRaws.word (top i))) D)
+        (b : UnitRaws.fails (UnitRaws.bits (UnitRaws.word (bottom i))) D) : False := by
+      obtain ⟨j,rfl⟩ := UnitRaws.listed r
+      exact keysApart i ((UnitRaws.unique _ _ (UnitRaws.misses_iff.mpr a)).symm.trans (UnitRaws.unique _ _ (UnitRaws.misses_iff.mpr b)))
+    obtain ⟨m,hm,eq⟩ := pivotSite H (twinDiff i) separate _ mem (failWord _) (failWord _)
+    exact ⟨m,List.mem_filter.mpr ⟨hm,by simpa [eq] using cellCol i⟩,eq⟩
+  choose v hv he using all4
+  let pick (i : Fin 4) : ↥zero.toFinset := ⟨_,List.mem_toFinset.mpr (hv i)⟩
+  have inj : Function.Injective pick := by
+    intro i j eq
+    have e : v i=v j := congrArg Subtype.val eq
+    have same : cell i=cell j := (he i).symm.trans ((congrArg Prod.fst e).trans (he j))
+    exact cellInj same
+  have four : 4 ≤ zero.length := by
+    have c := Fintype.card_le_of_injective pick inj
+    have b : 4 ≤ zero.toFinset.card := by
+      calc
+        4 = Fintype.card (Fin 4) := (Fintype.card_fin _).symm
+        _ ≤ Fintype.card ↥zero.toFinset := c
+        _ = _ := Fintype.card_coe zero.toFinset
+    exact le_trans b (List.toFinset_card_le (l:=zero))
+  have budget := chargeColumn ms
+  change 4 ≤ (ms.filter (fun m=>decide (m.1.2.val<1))).length at four
+  have paid : (ms.map (fee pin small)).sum + 4 ≤ ms.length := (Nat.add_le_add_left four _).trans budget
+  have h := smallFloor ρ refute
+  omega
+end PEqualNP.Outside.L_pcx_165.UnitLedger
