@@ -1540,7 +1540,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/check-l-meta-3775-79248195f3', 'pnp/check-l-meta-3781-6e8413f4ec', 'pnp/check-l-meta-3821-8ea49b1647', 'pnp/check-l-meta-3821-d88f3d8aa8']}
+          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-advisory-ed8651d26122-own-pr': '304ecb461bc22e72d1482342fa584a76a8a54e0a', 'pnp-advisory-ee6a354eb9e1-own-pr': '0f81329c5a84912873ef9e9275a07462f19e7aff', 'pnp-advisory-ee95678e0e6f-own-pr': '7ed16e9ede3a9c464b51ffe86a36e5e3198e4376', 'pnp-advisory-f00780b3c2e0-own-pr': '90d5088a3a50ee417876a1e5c4472c1b3061d227'}}
           
           if __name__ == '__main__':
               main()
