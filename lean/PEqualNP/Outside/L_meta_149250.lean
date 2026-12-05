@@ -1,0 +1,6 @@
+import PEqualNP.Defs
+
+theorem PEqualNP.Outside.L_meta_149250 : PEqualNP.MetaComplexity.HasCircuitSize 6 (fun x : Fin 6 → Bool => (18374966859423350656 : ℕ).testBit (PEqualNP.MetaComplexity.tableIndex x)) 8 := by
+  refine ⟨⟨[⟨.and, [0, 2]⟩, ⟨.not, [5]⟩, ⟨.and, [6, 7]⟩, ⟨.and, [8, 1]⟩, ⟨.and, [9, 0]⟩, ⟨.and, [10, 3]⟩, ⟨.or, [9, 11]⟩, ⟨.or, [12, 3]⟩], 13⟩, ?_, by decide, ?_⟩
+  · simp [PEqualNP.MetaComplexity.FanInTwo]
+  · decide +kernel
