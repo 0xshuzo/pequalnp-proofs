@@ -1,0 +1,63 @@
+name: Verify auxiliary Lean lemmas
+on:
+  push:
+    branches: [pnp/verify-lemmas-6c0168c69dba]
+permissions: {}
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - name: Fetch pinned sources
+        run: |
+          set -eu
+          git init -q .
+          git fetch -q --depth=1 --no-tags https://github.com/0xshuzo/pequalnp-proofs.git "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install Lean and Mathlib
+        working-directory: lean
+        run: |
+          set -eu
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          elan toolchain install "$(cat lean-toolchain)"
+          lake exe cache get
+          lake build +PEqualNP.Defs
+      - name: Check SingletonB.lean
+        if: success() || failure()
+        working-directory: lean
+        run: |
+          if test -x /usr/bin/time; then
+            lake env /usr/bin/time -f 'LEAN_RESOURCE SingletonB.lean wall_seconds=%e peak_rss_kib=%M' lean ../diagnostics/SingletonB.lean
+          else
+            lake env lean ../diagnostics/SingletonB.lean
+          fi
+      - name: Check PrefixMetricB.lean
+        if: success() || failure()
+        working-directory: lean
+        run: |
+          if test -x /usr/bin/time; then
+            lake env /usr/bin/time -f 'LEAN_RESOURCE PrefixMetricB.lean wall_seconds=%e peak_rss_kib=%M' lean ../diagnostics/PrefixMetricB.lean
+          else
+            lake env lean ../diagnostics/PrefixMetricB.lean
+          fi
+      - name: Check DualProgress.lean
+        if: success() || failure()
+        working-directory: lean
+        run: |
+          if test -x /usr/bin/time; then
+            lake env /usr/bin/time -f 'LEAN_RESOURCE DualProgress.lean wall_seconds=%e peak_rss_kib=%M' lean ../diagnostics/DualProgress.lean
+          else
+            lake env lean ../diagnostics/DualProgress.lean
+          fi
+      - name: Check Rank.lean
+        if: success() || failure()
+        working-directory: lean
+        run: |
+          if test -x /usr/bin/time; then
+            lake env /usr/bin/time -f 'LEAN_RESOURCE Rank.lean wall_seconds=%e peak_rss_kib=%M' lean ../diagnostics/Rank.lean
+          else
+            lake env lean ../diagnostics/Rank.lean
+          fi
