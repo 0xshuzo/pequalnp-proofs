@@ -1540,7 +1540,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-e9115d8e4a36': 'e9115d8e4a36679d1ff8e55742fc968ee4b13a39', 'pnp-base-ea6e7c56ca8c': 'ea6e7c56ca8cb7e4f81d74edc1dcf67dc0541c3e', 'pnp-base-ed21ad0535e7': 'ed21ad0535e7299b1aa3a6cbc55b7c22e0409d2d', 'pnp-base-ed8651d26122': 'ed8651d261226eefb8947f8fbbe0cd6452457d9f'}}
+          CANDIDATE = {'advisory': {'task': 'L-lib-24732', 'leased_task': 'L-lib-24732', 'proof': 'f7c1a59dfa0976b9a365eaee6d8a5b00bcc036c1', 'head_ref': 'pnp/l-lib-24732-g1796457067', 'base_pr': 735, 'advisory_pr': 736, 'base_ref': 'pnp-base-7959cd57995b', 'base_sha': '7959cd57995bf3b74676b4d41b3599e2db928055', 'advisory_ref': 'pnp-advisory-7959cd57995b-own-pr', 'advisory_sha': '0d8b5a2bfa9107d5c7a6b709717aa8db83fcc58d'}, 'ci_attempt': 1, 'task': 'L-lib-24732', 'defer_competing_table': False, 'leased_task': 'L-lib-24732', 'file': 'lean/PEqualNP/Outside/L_lib_24732.lean', 'branch': 'pnp/l-lib-24732-g1796457067', 'kind': 'check', 'run': '47496626064', 'ci_sha': 'f7c1a59dfa0976b9a365eaee6d8a5b00bcc036c1', 'desk_prs': [196878], 'sha': 'f7c1a59dfa0976b9a365eaee6d8a5b00bcc036c1', 'base': '7959cd57995bf3b74676b4d41b3599e2db928055', 'blob': '96a57a2688864fd7544082333808bfbd8eb51b02', 'statement': 'a30542c42f9a52a5f82d4f13aa58879dd2e62646fe0672c014d4f7b7b25d421b', 'until': 1796458174}
           
           if __name__ == '__main__':
               main()
