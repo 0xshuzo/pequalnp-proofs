@@ -1540,7 +1540,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-efe47def9b04': 'efe47def9b04ff3b895853cc87df0783d7cd4334', 'pnp-base-f00780b3c2e0': 'f00780b3c2e04fc79a6a471ac81614f42d1c156e', 'pnp-base-f0b2eaa386a3': 'f0b2eaa386a39deecf7bd9bf7de3024349c8537c', 'pnp-base-f235b3dd3ba4': 'f235b3dd3ba41b40633d60995f5516a8c86f0020'}}
+          CANDIDATE = {'advisory': {'task': 'L-meta-162187', 'leased_task': 'L-meta-162187', 'proof': '3fd452942534e6ad8eb75b0ae0bd11806f9c6dc6', 'head_ref': 'pnp/l-meta-162187-g1796460977', 'base_pr': 753, 'advisory_pr': 754, 'base_ref': 'pnp-base-9d31c9ad54fd', 'base_sha': '9d31c9ad54fdf586e548fd7c186dbd782df2f9b4', 'advisory_ref': 'pnp-advisory-9d31c9ad54fd-own-pr', 'advisory_sha': '25ab45fe80e9f37231543a4b5fad8ce1fc8a9920'}, 'ci_attempt': 2, 'task': 'L-meta-162187', 'defer_competing_table': True, 'leased_task': 'L-meta-162187', 'file': 'lean/PEqualNP/Outside/L_meta_162187.lean', 'branch': 'pnp/l-meta-162187-g1796460977', 'kind': 'check', 'run': '47502809858', 'ci_sha': '3fd452942534e6ad8eb75b0ae0bd11806f9c6dc6', 'desk_prs': [], 'sha': '3fd452942534e6ad8eb75b0ae0bd11806f9c6dc6', 'base': '9d31c9ad54fdf586e548fd7c186dbd782df2f9b4', 'blob': 'f149f7198644a09817363a5d3ee4d94dc6edc40a', 'statement': '4ac6b3219b676cd5f681a0f9393c0c987f4ea29bf041cc9b1ada467fd0c8425b', 'until': 1796462939}
           
           if __name__ == '__main__':
               main()
