@@ -1,0 +1,399 @@
+import PEqualNP.Defs
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 2000000 in
+theorem PEqualNP.Outside.L_lib_26913 :
+  let N : List (List ℕ) := [[1, 5], [3, 4], [0, 3], [5, 6], [2, 6], [4, 7], [0, 7], [1, 2]]
+  ¬ (∃ p q : ℕ → ℕ, p 0 = 2 ∧ q 0 = 5 ∧
+        (∀ i : ℕ, (p (i + 1) ∈ N.getD (p i) [] ∧ q (i + 1) ∈ N.getD (q i) [])) ∧
+        (∀ i j : ℕ, p i ≠ q j)) := by
+  dsimp only
+  rintro ⟨p, q, hp0, hq0, step, disjoint⟩
+  have hp1 : p 1 ∈ [0, 3] := by
+    have arc := (step 0).1
+    rw [hp0] at arc
+    exact arc
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hp1
+  rcases hp1 with hp1 | hp1
+  ·
+    have hp2 : p 2 ∈ [1, 5] := by
+      have arc := (step 1).1
+      rw [hp1] at arc
+      exact arc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp2
+    rcases hp2 with hp2 | hp2
+    ·
+      have hp3 : p 3 ∈ [3, 4] := by
+        have arc := (step 2).1
+        rw [hp2] at arc
+        exact arc
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp3
+      rcases hp3 with hp3 | hp3
+      ·
+        have hp4 : p 4 ∈ [5, 6] := by
+          have arc := (step 3).1
+          rw [hp3] at arc
+          exact arc
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hp4
+        rcases hp4 with hp4 | hp4
+        ·
+          exact disjoint 4 0 (hp4.trans hq0.symm)
+        ·
+          have hp5 : p 5 ∈ [0, 7] := by
+            have arc := (step 4).1
+            rw [hp4] at arc
+            exact arc
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hp5
+          rcases hp5 with hp5 | hp5
+          ·
+            have hq1 : q 1 ∈ [4, 7] := by
+              have arc := (step 0).2
+              rw [hq0] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+            rcases hq1 with hq1 | hq1
+            ·
+              have hq2 : q 2 ∈ [2, 6] := by
+                have arc := (step 1).2
+                rw [hq1] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+              rcases hq2 with hq2 | hq2
+              ·
+                exact disjoint 0 2 (hp0.trans hq2.symm)
+              ·
+                exact disjoint 4 2 (hp4.trans hq2.symm)
+            ·
+              have hq2 : q 2 ∈ [1, 2] := by
+                have arc := (step 1).2
+                rw [hq1] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+              rcases hq2 with hq2 | hq2
+              ·
+                exact disjoint 2 2 (hp2.trans hq2.symm)
+              ·
+                exact disjoint 0 2 (hp0.trans hq2.symm)
+          ·
+            have hp6 : p 6 ∈ [1, 2] := by
+              have arc := (step 5).1
+              rw [hp5] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hp6
+            rcases hp6 with hp6 | hp6
+            ·
+              have hq1 : q 1 ∈ [4, 7] := by
+                have arc := (step 0).2
+                rw [hq0] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+              rcases hq1 with hq1 | hq1
+              ·
+                have hq2 : q 2 ∈ [2, 6] := by
+                  have arc := (step 1).2
+                  rw [hq1] at arc
+                  exact arc
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+                rcases hq2 with hq2 | hq2
+                ·
+                  exact disjoint 0 2 (hp0.trans hq2.symm)
+                ·
+                  exact disjoint 4 2 (hp4.trans hq2.symm)
+              ·
+                exact disjoint 5 1 (hp5.trans hq1.symm)
+            ·
+              have hq1 : q 1 ∈ [4, 7] := by
+                have arc := (step 0).2
+                rw [hq0] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+              rcases hq1 with hq1 | hq1
+              ·
+                have hq2 : q 2 ∈ [2, 6] := by
+                  have arc := (step 1).2
+                  rw [hq1] at arc
+                  exact arc
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+                rcases hq2 with hq2 | hq2
+                ·
+                  exact disjoint 0 2 (hp0.trans hq2.symm)
+                ·
+                  exact disjoint 4 2 (hp4.trans hq2.symm)
+              ·
+                exact disjoint 5 1 (hp5.trans hq1.symm)
+      ·
+        have hp4 : p 4 ∈ [2, 6] := by
+          have arc := (step 3).1
+          rw [hp3] at arc
+          exact arc
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hp4
+        rcases hp4 with hp4 | hp4
+        ·
+          have hq1 : q 1 ∈ [4, 7] := by
+            have arc := (step 0).2
+            rw [hq0] at arc
+            exact arc
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+          rcases hq1 with hq1 | hq1
+          ·
+            exact disjoint 3 1 (hp3.trans hq1.symm)
+          ·
+            have hq2 : q 2 ∈ [1, 2] := by
+              have arc := (step 1).2
+              rw [hq1] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+            rcases hq2 with hq2 | hq2
+            ·
+              exact disjoint 2 2 (hp2.trans hq2.symm)
+            ·
+              exact disjoint 0 2 (hp0.trans hq2.symm)
+        ·
+          have hp5 : p 5 ∈ [0, 7] := by
+            have arc := (step 4).1
+            rw [hp4] at arc
+            exact arc
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hp5
+          rcases hp5 with hp5 | hp5
+          ·
+            have hq1 : q 1 ∈ [4, 7] := by
+              have arc := (step 0).2
+              rw [hq0] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+            rcases hq1 with hq1 | hq1
+            ·
+              exact disjoint 3 1 (hp3.trans hq1.symm)
+            ·
+              have hq2 : q 2 ∈ [1, 2] := by
+                have arc := (step 1).2
+                rw [hq1] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+              rcases hq2 with hq2 | hq2
+              ·
+                exact disjoint 2 2 (hp2.trans hq2.symm)
+              ·
+                exact disjoint 0 2 (hp0.trans hq2.symm)
+          ·
+            have hp6 : p 6 ∈ [1, 2] := by
+              have arc := (step 5).1
+              rw [hp5] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hp6
+            rcases hp6 with hp6 | hp6
+            ·
+              have hq1 : q 1 ∈ [4, 7] := by
+                have arc := (step 0).2
+                rw [hq0] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+              rcases hq1 with hq1 | hq1
+              ·
+                exact disjoint 3 1 (hp3.trans hq1.symm)
+              ·
+                exact disjoint 5 1 (hp5.trans hq1.symm)
+            ·
+              have hq1 : q 1 ∈ [4, 7] := by
+                have arc := (step 0).2
+                rw [hq0] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+              rcases hq1 with hq1 | hq1
+              ·
+                exact disjoint 3 1 (hp3.trans hq1.symm)
+              ·
+                exact disjoint 5 1 (hp5.trans hq1.symm)
+    ·
+      exact disjoint 2 0 (hp2.trans hq0.symm)
+  ·
+    have hp2 : p 2 ∈ [5, 6] := by
+      have arc := (step 1).1
+      rw [hp1] at arc
+      exact arc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp2
+    rcases hp2 with hp2 | hp2
+    ·
+      exact disjoint 2 0 (hp2.trans hq0.symm)
+    ·
+      have hp3 : p 3 ∈ [0, 7] := by
+        have arc := (step 2).1
+        rw [hp2] at arc
+        exact arc
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp3
+      rcases hp3 with hp3 | hp3
+      ·
+        have hp4 : p 4 ∈ [1, 5] := by
+          have arc := (step 3).1
+          rw [hp3] at arc
+          exact arc
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hp4
+        rcases hp4 with hp4 | hp4
+        ·
+          have hp5 : p 5 ∈ [3, 4] := by
+            have arc := (step 4).1
+            rw [hp4] at arc
+            exact arc
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hp5
+          rcases hp5 with hp5 | hp5
+          ·
+            have hq1 : q 1 ∈ [4, 7] := by
+              have arc := (step 0).2
+              rw [hq0] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+            rcases hq1 with hq1 | hq1
+            ·
+              have hq2 : q 2 ∈ [2, 6] := by
+                have arc := (step 1).2
+                rw [hq1] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+              rcases hq2 with hq2 | hq2
+              ·
+                exact disjoint 0 2 (hp0.trans hq2.symm)
+              ·
+                exact disjoint 2 2 (hp2.trans hq2.symm)
+            ·
+              have hq2 : q 2 ∈ [1, 2] := by
+                have arc := (step 1).2
+                rw [hq1] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+              rcases hq2 with hq2 | hq2
+              ·
+                exact disjoint 4 2 (hp4.trans hq2.symm)
+              ·
+                exact disjoint 0 2 (hp0.trans hq2.symm)
+          ·
+            have hp6 : p 6 ∈ [2, 6] := by
+              have arc := (step 5).1
+              rw [hp5] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hp6
+            rcases hp6 with hp6 | hp6
+            ·
+              have hq1 : q 1 ∈ [4, 7] := by
+                have arc := (step 0).2
+                rw [hq0] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+              rcases hq1 with hq1 | hq1
+              ·
+                exact disjoint 5 1 (hp5.trans hq1.symm)
+              ·
+                have hq2 : q 2 ∈ [1, 2] := by
+                  have arc := (step 1).2
+                  rw [hq1] at arc
+                  exact arc
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+                rcases hq2 with hq2 | hq2
+                ·
+                  exact disjoint 4 2 (hp4.trans hq2.symm)
+                ·
+                  exact disjoint 0 2 (hp0.trans hq2.symm)
+            ·
+              have hq1 : q 1 ∈ [4, 7] := by
+                have arc := (step 0).2
+                rw [hq0] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+              rcases hq1 with hq1 | hq1
+              ·
+                exact disjoint 5 1 (hp5.trans hq1.symm)
+              ·
+                have hq2 : q 2 ∈ [1, 2] := by
+                  have arc := (step 1).2
+                  rw [hq1] at arc
+                  exact arc
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+                rcases hq2 with hq2 | hq2
+                ·
+                  exact disjoint 4 2 (hp4.trans hq2.symm)
+                ·
+                  exact disjoint 0 2 (hp0.trans hq2.symm)
+        ·
+          exact disjoint 4 0 (hp4.trans hq0.symm)
+      ·
+        have hp4 : p 4 ∈ [1, 2] := by
+          have arc := (step 3).1
+          rw [hp3] at arc
+          exact arc
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hp4
+        rcases hp4 with hp4 | hp4
+        ·
+          have hp5 : p 5 ∈ [3, 4] := by
+            have arc := (step 4).1
+            rw [hp4] at arc
+            exact arc
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hp5
+          rcases hp5 with hp5 | hp5
+          ·
+            have hq1 : q 1 ∈ [4, 7] := by
+              have arc := (step 0).2
+              rw [hq0] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+            rcases hq1 with hq1 | hq1
+            ·
+              have hq2 : q 2 ∈ [2, 6] := by
+                have arc := (step 1).2
+                rw [hq1] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+              rcases hq2 with hq2 | hq2
+              ·
+                exact disjoint 0 2 (hp0.trans hq2.symm)
+              ·
+                exact disjoint 2 2 (hp2.trans hq2.symm)
+            ·
+              exact disjoint 3 1 (hp3.trans hq1.symm)
+          ·
+            have hp6 : p 6 ∈ [2, 6] := by
+              have arc := (step 5).1
+              rw [hp5] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hp6
+            rcases hp6 with hp6 | hp6
+            ·
+              have hq1 : q 1 ∈ [4, 7] := by
+                have arc := (step 0).2
+                rw [hq0] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+              rcases hq1 with hq1 | hq1
+              ·
+                exact disjoint 5 1 (hp5.trans hq1.symm)
+              ·
+                exact disjoint 3 1 (hp3.trans hq1.symm)
+            ·
+              have hq1 : q 1 ∈ [4, 7] := by
+                have arc := (step 0).2
+                rw [hq0] at arc
+                exact arc
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+              rcases hq1 with hq1 | hq1
+              ·
+                exact disjoint 5 1 (hp5.trans hq1.symm)
+              ·
+                exact disjoint 3 1 (hp3.trans hq1.symm)
+        ·
+          have hq1 : q 1 ∈ [4, 7] := by
+            have arc := (step 0).2
+            rw [hq0] at arc
+            exact arc
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hq1
+          rcases hq1 with hq1 | hq1
+          ·
+            have hq2 : q 2 ∈ [2, 6] := by
+              have arc := (step 1).2
+              rw [hq1] at arc
+              exact arc
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hq2
+            rcases hq2 with hq2 | hq2
+            ·
+              exact disjoint 0 2 (hp0.trans hq2.symm)
+            ·
+              exact disjoint 2 2 (hp2.trans hq2.symm)
+          ·
+            exact disjoint 3 1 (hp3.trans hq1.symm)
