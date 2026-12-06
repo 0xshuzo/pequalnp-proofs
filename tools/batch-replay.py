@@ -142,6 +142,8 @@ def prepare(out, specs, scan=1000):
         pr, _, run = spec.partition(":")
         if not re.fullmatch(r"[1-9][0-9]{0,6}", pr) or (run and not run.isdigit()):
             sys.exit(f"{spec!r}: give a pull request number, optionally :<authoritative run id>")
+        if [x.partition(":")[0] for x in specs].count(pr) > 1:
+            sys.exit(f"pr {pr}: refused for the spike, it is listed more than once")
         if run:
             job, jobs, ls, env, vb = single_of(run)
         else:
@@ -186,6 +188,11 @@ QUOTE_MAX = len("  | ") + 2000   # authoritative's quoted(): every quoted line i
 HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
+def hex64(v):
+    # A hash is a JSON string of 64 lowercase hex digits; a 64-digit JSON number is not one.
+    return isinstance(v, str) and HEX64.fullmatch(v) is not None
+
+
 def sections(raw):
     out, cur = {}, None
     for l in raw:
@@ -223,8 +230,10 @@ def evidence(raw):
         except ValueError:
             return None, "truncated evidence (MANIFEST or OUTSIDE record is not whole JSON)"
         rests = mj.get("rests_on")
-        if not (isinstance(rests, list) and rests and all(HEX64.fullmatch(str(x.get("sha256", ""))) for x in rests)
-                and HEX64.fullmatch(str(oj.get("file_sha256", ""))) and HEX64.fullmatch(str(oj.get("statement_sha256", "")))):
+        if isinstance(rests, list) and not all(isinstance(x, dict) for x in rests):
+            return None, "missing evidence (a rests-on entry is not an object)"
+        if not (isinstance(rests, list) and rests and all(hex64(x.get("sha256")) for x in rests)
+                and hex64(oj.get("file_sha256")) and hex64(oj.get("statement_sha256"))):
             return None, "missing evidence (file hash, statement hash or rests-on hashes)"
         # The check job prints no checker version of its own: the checker is the one at the base commit, so the base
         # commit stands for it (and must be the same commit on both sides).
@@ -272,6 +281,9 @@ def compare(out, batch_run, fresh_specs):
     #   commit, which is the head the entry was prepared with; both verdict blocks nonempty with a nonempty core; the
     #   batch did not mark the row TAINTED.
     sel = json.load(open(out))
+    prs = [p["entry"]["pr"] for p in sel["picked"]]
+    if len(set(prs)) != len(prs):
+        sys.exit(f"{out}: refused, pull request {sorted({x for x in prs if prs.count(x) > 1})} listed more than once (a row counts once)")
     fresh = dict(x.split(":", 1) for x in fresh_specs)
     brun = api(f"repos/{REPO}/actions/runs/{batch_run}")
     jobs = api(f"repos/{REPO}/actions/runs/{batch_run}/jobs")["jobs"]
