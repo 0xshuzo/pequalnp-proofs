@@ -26,7 +26,7 @@ on:
         required: true
         type: string
       kind:
-        description: Leave empty to judge a proof; refute to judge a refutation (only of a step the desk posts as one); reduce to judge a reduction R_<gap>_<n> (only of a step the desk opens to reductions); surplus to judge a second right file L_<gap>.lean of a unit, open or already checked (never landed)
+        description: Leave empty to judge a proof; refute to judge a refutation (only of a step the desk posts as one); reduce to judge a reduction R_<gap>_<n> (only of a step the desk opens to reductions); surplus to judge a second right file L_<gap>.lean of a unit, open or already checked, or a reporter file reporter/<stem>__<hash8>.lean of a checked unit (empty selects surplus for it; never landed)
         required: false
         type: string
       pool:
@@ -163,8 +163,8 @@ jobs:
           # checked out, built or run. ls-tree -l fetches that one blob's size from the same remote; a fetch or a listing that
           # fails ends the step, with no other read to fall back on. The path reaches git as an argument after --, literally.
           # HEAD ENTRY BEGIN (the same text in both jobs; tests/head-entry.test.sh runs it)
-          name=$(jq -r 'if type == "array" and length == 1 and (.[0].filename | type) == "string" and (.[0].filename | test("\\Alean/PEqualNP/Outside/[A-Za-z0-9_]+\\.lean\\z")) then .[0].filename else "" end' "$W/api/files.json")
-          [[ "$name" =~ ^lean/PEqualNP/Outside/[A-Za-z0-9_]+\.lean$ ]] || name=
+          name=$(jq -r 'if type == "array" and length == 1 and (.[0].filename | type) == "string" and (.[0].filename | test("\\Alean/PEqualNP/Outside/(reporter/)?[A-Za-z0-9_]+\\.lean\\z")) then .[0].filename else "" end' "$W/api/files.json")
+          [[ "$name" =~ ^lean/PEqualNP/Outside/(reporter/)?[A-Za-z0-9_]+\.lean$ ]] || name=
           : > "$W/api/entry.lstree"
           if [ -n "$name" ]; then
             [ ! -e "$W/head" ] || fail "the folder for the head commit already exists"
@@ -208,6 +208,14 @@ jobs:
             guard number "$(cat "$W/in/pr.file")" "$W/base" "$W/api/open.json" "$PR"
             ;;
           esac
+          # A REPORTER FILE (lean/PEqualNP/Outside/reporter/<stem>__<hash8>.lean, the guard's REPORTER_FILE_RE) is judged only
+          # as surplus, so its path selects the kind: an empty kind becomes surplus, here and for every later step (GITHUB_ENV).
+          # Any other kind given is left as given, and the gap step's guard refuses it.
+          # REPORTER KIND BEGIN (outside-guard.reporter.test.mjs runs it)
+          case "$(cat "$W/in/pr.file")" in lean/PEqualNP/Outside/reporter/*)
+            if [ -z "$KIND" ]; then KIND=surplus; echo "KIND=surplus" >> "$GITHUB_ENV"; echo "a reporter file: this run is of kind surplus"; fi ;;
+          esac
+          # REPORTER KIND END
           # A surplus run judges a second file of a unit whose first file may already be on the base: the judged bytes replace
           # it in this run's copy only (installed below), and the guard holds the run to kind surplus from the desk's own row.
           # Asked of the base commit's TREE, not of the folder: on the sparse tree a file on the base is not checked out,
@@ -1156,8 +1164,8 @@ jobs:
           # checked out, built or run. ls-tree -l fetches that one blob's size from the same remote; a fetch or a listing that
           # fails ends the step, with no other read to fall back on. The path reaches git as an argument after --, literally.
           # HEAD ENTRY BEGIN (the same text in both jobs; tests/head-entry.test.sh runs it)
-          name=$(jq -r 'if type == "array" and length == 1 and (.[0].filename | type) == "string" and (.[0].filename | test("\\Alean/PEqualNP/Outside/[A-Za-z0-9_]+\\.lean\\z")) then .[0].filename else "" end' "$W/api/files.json")
-          [[ "$name" =~ ^lean/PEqualNP/Outside/[A-Za-z0-9_]+\.lean$ ]] || name=
+          name=$(jq -r 'if type == "array" and length == 1 and (.[0].filename | type) == "string" and (.[0].filename | test("\\Alean/PEqualNP/Outside/(reporter/)?[A-Za-z0-9_]+\\.lean\\z")) then .[0].filename else "" end' "$W/api/files.json")
+          [[ "$name" =~ ^lean/PEqualNP/Outside/(reporter/)?[A-Za-z0-9_]+\.lean$ ]] || name=
           : > "$W/api/entry.lstree"
           if [ -n "$name" ]; then
             [ ! -e "$W/head" ] || fail "the folder for the head commit already exists"
