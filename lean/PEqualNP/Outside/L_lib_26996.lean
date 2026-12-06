@@ -1,0 +1,60 @@
+import Mathlib
+import PEqualNP.Defs
+
+namespace PEqualNP.Outside.L_lib_26996_aux
+
+def lastD (l : List ℕ) : ℕ := l.getLast?.getD 0
+
+def chkW (N : List (List ℕ)) : ℕ → List ℕ → List ℕ → Bool
+  | k, pa, pb => pa.any (fun x => decide (x ∈ pb)) ||
+      match k with
+      | 0 => false
+      | k + 1 => (N.getD (lastD pa) []).all (fun x =>
+          (N.getD (lastD pb) []).all (fun y => chkW N k (pa ++ [x]) (pb ++ [y])))
+
+theorem lastD_range (p : ℕ → ℕ) (i : ℕ) : lastD ((List.range (i + 1)).map p) = p i := by
+  simp [lastD, List.range_succ, List.getLast?_append]
+
+theorem sound (N : List (List ℕ)) (p q : ℕ → ℕ)
+    (hs : ∀ i, p (i + 1) ∈ N.getD (p i) [] ∧ q (i + 1) ∈ N.getD (q i) []) :
+    ∀ k i, chkW N k ((List.range (i + 1)).map p) ((List.range (i + 1)).map q) = true →
+      ∃ a b, p a = q b := by
+  intro k
+  induction k with
+  | zero =>
+    intro i h
+    simp only [chkW, Bool.or_false, List.any_eq_true, decide_eq_true_eq, List.mem_map,
+      List.mem_range] at h
+    obtain ⟨x, ⟨a, _, rfl⟩, ⟨b, _, hb⟩⟩ := h
+    exact ⟨a, b, hb.symm⟩
+  | succ k ih =>
+    intro i h
+    simp only [chkW, Bool.or_eq_true, List.any_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+    rcases h with ⟨x, hx, hxb⟩ | h
+    · obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
+      obtain ⟨b, _, hb⟩ := List.mem_map.mp hxb
+      exact ⟨a, b, hb.symm⟩
+    · rw [lastD_range, lastD_range] at h
+      have h2 := h (p (i + 1)) (hs i).1 (q (i + 1)) (hs i).2
+      have e1 : (List.range (i + 1)).map p ++ [p (i + 1)] = (List.range (i + 1 + 1)).map p := by
+        simp [List.range_succ]
+      have e2 : (List.range (i + 1)).map q ++ [q (i + 1)] = (List.range (i + 1 + 1)).map q := by
+        simp [List.range_succ]
+      rw [e1, e2] at h2
+      exact ih (i + 1) h2
+
+end PEqualNP.Outside.L_lib_26996_aux
+
+open PEqualNP.Outside.L_lib_26996_aux in
+theorem PEqualNP.Outside.L_lib_26996 :
+    let N : List (List ℕ) := [[1, 7], [3, 7, 8], [1, 3, 4, 5, 6], [4, 8, 9], [5, 9], [6, 10], [0, 11], [2, 8], [2, 9], [2, 10], [2, 11], [0, 2]]
+  ¬ (∃ p q : ℕ → ℕ, p 0 = 0 ∧ q 0 = 2 ∧
+        (∀ i : ℕ, (p (i + 1) ∈ N.getD (p i) [] ∧ q (i + 1) ∈ N.getD (q i) [])) ∧
+        (∀ i j : ℕ, p i ≠ q j)) := by
+  intro N
+  rintro ⟨p, q, hp0, hq0, hs, hdisj⟩
+  have hk : chkW N 6 [0] [2] = true := by decide +kernel
+  have e1 : (List.range (0 + 1)).map p = [0] := by simp [hp0]
+  have e2 : (List.range (0 + 1)).map q = [2] := by simp [hq0]
+  obtain ⟨a, b, hab⟩ := sound N p q hs 6 0 (by rw [e1, e2]; exact hk)
+  exact hdisj a b hab
