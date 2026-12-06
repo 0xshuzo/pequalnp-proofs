@@ -1540,7 +1540,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-04b5e74d3f32': '04b5e74d3f323064830cbc8367a89a990c24220a', 'pnp-base-090951baf66b': '090951baf66b91b286000f131dccfd25b4bcb4ff', 'pnp-base-13ccf6396ded': '13ccf6396ded03cbf8190b831492467c92607a7c', 'pnp-base-217a9b336889': '217a9b33688956c2700ad1c3759af5230108ef75'}}
+          CANDIDATE = {'advisory': {'task': 'L-clb-714', 'leased_task': 'L-clb-714', 'proof': '372a2dc007a590b6fcfd974b74f38dbe58b937dd', 'head_ref': 'pnp/l-clb-714-g1796541383', 'base_pr': 791, 'advisory_pr': 792, 'base_ref': 'pnp-base-96612d0ca2c6', 'base_sha': '96612d0ca2c6d4a249d40e5c98dc3c9486beb651', 'advisory_ref': 'pnp-advisory-96612d0ca2c6-own-pr', 'advisory_sha': '29253f629b8080379bda832c49c30b0e2890d31b'}, 'ci_attempt': 1, 'task': 'L-clb-714', 'defer_competing_table': False, 'leased_task': 'L-clb-714', 'file': 'lean/PEqualNP/Outside/L_clb_714.lean', 'branch': 'pnp/l-clb-714-g1796541383', 'kind': 'check', 'run': '47624550070', 'ci_sha': '372a2dc007a590b6fcfd974b74f38dbe58b937dd', 'desk_prs': [215447], 'sha': '372a2dc007a590b6fcfd974b74f38dbe58b937dd', 'base': '96612d0ca2c6d4a249d40e5c98dc3c9486beb651', 'blob': 'cf471ce3adf97b39e94fb413a9b23b9296360d8b', 'statement': 'a163672219888329bb9a1ecdbbff657c2a893609f5f6507932cdc49d92b589a4', 'until': 1796543882}
           
           if __name__ == '__main__':
               main()
