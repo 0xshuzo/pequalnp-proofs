@@ -17,6 +17,7 @@ import PEqualNP.Defs.ProofComplexityResK
 import PEqualNP.Defs.ProofComplexityRestrict
 import PEqualNP.Defs.ProofComplexityBit
 import PEqualNP.Defs.ProofComplexityPC
+import PEqualNP.Defs.ProofComplexityPC3
 import PEqualNP.Defs.ProofComplexityMoment
 import PEqualNP.Defs.ProofComplexityChain
 import PEqualNP.Defs.ProofComplexityGeneral
