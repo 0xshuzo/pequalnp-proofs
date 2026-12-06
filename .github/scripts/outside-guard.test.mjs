@@ -746,7 +746,8 @@ test('surplus: an R_ file refuses', () => {
   assert.throws(() => checkGapKind(krow(undefined, { reductions: true }), pick632, 'lean/PEqualNP/Outside/R_meta_632_1.lean', 'surplus'), /judges only a proof file/);
   assert.throws(() => checkGapKind(sdone(), pick801, 'lean/PEqualNP/Outside/R_meta_801_1.lean', 'surplus'), /judges only a proof file/);
 });
-test('surplus: a V_ file refuses', () => { assert.throws(() => checkFileKindV(VF(6), 'surplus'), /judges only a proof file/); });
+// (ruling 6b15b6048f4a) a V_ file is taken by kind surplus, for a CHECKED value row only (outside-guard.value-surplus.test.mjs).
+test('surplus: a V_ file passes the kind rule (the row decides)', () => { assert.equal(checkFileKindV(VF(6), 'surplus'), VF(6)); });
 test('surplus: a gap neither open nor checked keeps the existing refusal; withdrawn too', () => {
   assert.throws(() => checkGapKind({ gaps: [], checked: [], withdrawn: { 'L-meta-801': 'r' } }, pick801, SF, 'surplus'), /was WITHDRAWN/);
   assert.throws(() => checkGapKind({ gaps: [], checked: [], withdrawn: {} }, pick801, SF, 'surplus'), /is not on the desk/);

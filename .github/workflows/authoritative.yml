@@ -183,8 +183,11 @@ jobs:
           # "GUARD OK: <mode>"; anything else, silence included, stops the run.
           guard() { local out; out=$(node "$W/base/.github/scripts/outside-guard.mjs" "$@") || { printf '%s\n' "$out"; exit 1; }
                     printf '%s\n' "$out"; [ "$(printf '%s\n' "$out" | tail -n 1)" = "GUARD OK: $1" ] || { echo "FAULT: the guard did not say GUARD OK: $1; nothing passed"; exit 1; }; }
+          # The run's kind goes to the pr mode only so that a MODIFIED value file (one already on main, the same k as the proof
+          # that landed) passes for kind surplus; the gap step then holds it to a checked value row whose file is that path.
+          # The kind is the intake's input: nothing here picks surplus for a value file.
           guard pr "$W/api/pr.json" "$W/api/files.json" "$W/api/entry.lstree" \
-            "$GITHUB_REPOSITORY" "$DEFAULT_BRANCH" "$W/in"
+            "$GITHUB_REPOSITORY" "$DEFAULT_BRANCH" "$W/in" "${KIND:-check}"
           # THE NUMBER OF A REDUCTION (outside-guard.mjs checkCutNumber): a reduction's k must be free on the base and in
           # every EARLIER open pull request of the same step, before the checker spends a minute; the refusal names the
           # free k. The open pull requests that can claim a k come from the intake, which starts this run and holds the

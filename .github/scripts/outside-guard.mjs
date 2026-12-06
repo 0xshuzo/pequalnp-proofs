@@ -3,7 +3,7 @@
 // is built. Plain node, no dependencies. Every value this script hands back to the shell has
 // passed a strict pattern, so the shell never sees free text from a pull request.
 //
-//   node outside-guard.mjs pr <pr.json> <files.json> <entry listing> <repo> <default branch> <out dir>
+//   node outside-guard.mjs pr <pr.json> <files.json> <entry listing> <repo> <default branch> <out dir> [kind]
 //       (<entry listing>: the raw output of `git ls-tree --full-tree -l -z <head> -- <the one path>` on a trees-only
 //        fetch of the head commit, read strictly by parseLsTree; empty when the path is not in the tree)
 //   node outside-guard.mjs gap <gaps.json> <gap id> <file path> <out dir> [check|refute|reduce]
@@ -30,6 +30,14 @@
 // (64 lowercase hex: the pr mode writes it as pr.author_sha256, the gap mode reads it from the same folder). <hash8> alone is
 // 32 bits against a public list, so it only names the file; an entry that is not 64 lowercase hex is ignored; no list: refused.
 // Its theorem is PEqualNP.Outside.reporter.<stem>__<hash8>. Never landed: land-by-push reads FILE_RE, which it is not in.
+// A VALUE FILE ON A CHECKED VALUE STEP (drain owner ruling 6b15b6048f4a): kind surplus takes a V_ file of a CHECKED value row,
+// judged by valueGap against the checked entry's template with k put in (the entry must carry template, value_holes and
+// value_max). The account must be on the entry's lease_holders (64-hex sha256 of each lowercased login that held the row's
+// lease; pr.author_sha256 from the pr mode; other entries ignored; no list: refused), and k must be the k of the entry's own
+// file (the proof on record). An OPEN value row stays kind check. The file may already be on main (the same k as the proof that landed):
+// the pull request then shows it MODIFIED, which is taken only by a run of kind surplus (the pr mode's kind) on a checked
+// value row whose file is that very path (the gap mode reads pr.status from the pr mode's folder). Never landed: the lander
+// takes only a pull request that ADDS one file whose path is not on main.
 //
 // A VALUE STEP is a desk row of kind `value`: it carries no statement, but a `template` (the fleet's
 // own text) holding the token @@VALUE@@ `value_holes` times, and a bound `value_max`. A claim that the
@@ -75,8 +83,8 @@ export function checkFileKind(file, kind) {
   if (typeof file !== 'string' || !outsideFile(file)) refuse(FILE_SAY);
   if (kind !== undefined && !KINDS.includes(kind)) refuse(`the kind must be check, refute, reduce or surplus, not ${kind}`);
   if (REPORTER_FILE_RE.test(file) && kind !== 'surplus') refuse(`${file} is a reporter file (reporter/<stem>__<hash8>); it is judged only by a run of kind surplus`);
-  if (kind === 'surplus' && !L_FILE_RE.test(file) && !REPORTER_FILE_RE.test(file)) refuse(`a run of kind surplus judges only a proof file lean/PEqualNP/Outside/L_<gap>.lean, not ${file}`);
-  if (V_FILE_RE.test(file) && kind !== undefined && kind !== 'check') refuse(`${file} is a value file (V_<gap>__k<k>); it is judged only by a run of kind check`);
+  if (kind === 'surplus' && !L_FILE_RE.test(file) && !REPORTER_FILE_RE.test(file) && !V_FILE_RE.test(file)) refuse(`a run of kind surplus judges only a proof file lean/PEqualNP/Outside/L_<gap>.lean, not ${file}`);
+  if (V_FILE_RE.test(file) && kind !== undefined && kind !== 'check' && kind !== 'surplus') refuse(`${file} is a value file (V_<gap>__k<k>); it is judged only by a run of kind check (or surplus, on a checked value step)`);
   if (R_FILE_RE.test(file) && kind !== 'reduce') refuse(`${file} is a reduction file (R_<gap>_<n>); it is judged only by a run of kind reduce`);
   if (L_FILE_RE.test(file) && kind === 'reduce') refuse(`a run of kind reduce judges only a reduction file lean/PEqualNP/Outside/R_<gap>_<n>.lean, not ${file}`);
   return file;
@@ -151,7 +159,8 @@ const listing = (path) => {
 
 // The pull request must add exactly one file, the allowed kind, as a plain file, and nothing else.
 // Read from the API's own answers: the pull request, its file list, the tree of its head commit.
-export function checkPr(pr, files, tree, repo, defaultBranch) {
+// `kind` is the run's kind (the pr mode's optional last argument): only surplus admits a MODIFIED value file.
+export function checkPr(pr, files, tree, repo, defaultBranch, kind) {
   if (pr?.state !== 'open') refuse('the pull request is not open');
   if (pr.base?.repo?.full_name !== repo) refuse('the pull request is not against this repository');
   if (pr.base?.ref !== defaultBranch) refuse(`the pull request is not against ${defaultBranch}`);
@@ -167,7 +176,7 @@ export function checkPr(pr, files, tree, repo, defaultBranch) {
   if (!Array.isArray(files) || files.length !== 1) refuse(Array.isArray(files) && files.length > 1 ? ONE_FILE_SAY : "the pull request must add exactly one file");
   const f = files[0];
   if (typeof f.filename !== 'string' || !outsideFile(f.filename)) refuse(FILE_SAY);
-  if (f.status !== 'added') refuse(`the file must be added, not ${f.status}`);
+  if (f.status !== 'added' && !(f.status === 'modified' && kind === 'surplus' && V_FILE_RE.test(f.filename))) refuse(`the file must be added, not ${f.status}`);
   const rp = REPORTER_FILE_RE.exec(f.filename);
   if (rp && rp[2] !== reporterHash(author)) refuse(`the reporter file must be named with the first 8 hex of sha256 of your lowercased login; for this account it is lean/PEqualNP/Outside/reporter/${rp[1]}__${reporterHash(author)}.lean`);
   if (!SHA_RE.test(f.sha ?? '')) refuse('the file list names no content hash');
@@ -180,7 +189,7 @@ export function checkPr(pr, files, tree, repo, defaultBranch) {
   if (e.type !== 'blob' || e.mode !== '100644') refuse('the file must be a plain file (not a link, not executable)');
   if (e.sha !== f.sha) refuse('the file list and the tree disagree about the content');
   if (!Number.isInteger(e.size) || e.size < 1 || e.size > ROUTE_MAX_BYTES) refuse(`the file must be between 1 and ${ROUTE_MAX_BYTES} bytes`);   // (CERT-ROUTE CAP) the gap step holds every other row to MAX_BYTES
-  return { file: f.filename, module: moduleOf(f.filename), head, blob: f.sha, author, author_sha256: authorSha256(author), size: e.size };
+  return { file: f.filename, module: moduleOf(f.filename), head, blob: f.sha, author, author_sha256: authorSha256(author), size: e.size, status: f.status };
 }
 
 // THE NUMBER OF A REDUCTION (2026-11-26, the operator's yes on the checker seat's B2 answer). Nobody hands out k in
@@ -272,8 +281,11 @@ export function checkClaims(v, file) {
 // the pull request's file is R_<the gap's L_ name without L_>_<n>.lean. `want` is the run's kind
 // (undefined: none given, so the desk's kind stands and an R_ file is refused).
 // `author` is the pull request author's full hash (authorSha256), needed only for a reporter file.
-export function checkGap(gaps, pick, file, want, author) {
+// `status` is the pull request's change type of the file (pr.status); 'modified' is judged only on a checked value row.
+export function checkGap(gaps, pick, file, want, author, status) {
   const all = Array.isArray(gaps?.gaps) ? gaps.gaps : refuse('the gap list has no gaps');
+  const modified = status === 'modified';
+  if (status !== undefined && status !== 'added' && !(modified && want === 'surplus' && V_FILE_RE.test(file ?? ''))) refuse(`the file must be added, not ${status}`);
   const found = all.filter(pick);
   const rp = REPORTER_FILE_RE.exec(file ?? '');
   if (rp) checkFileKind(file, want);   // a reporter file is refused at once for every kind but surplus
@@ -290,6 +302,14 @@ export function checkGap(gaps, pick, file, want, author) {
         if (done.file !== `lean/PEqualNP/Outside/${rp[1]}.lean`) refuse(`the reporter file's stem ${rp[1]} is not the file stem of the checked step ${done.id}`);
         if (typeof author !== 'string' || !FULL_HASH_RE.test(author) || author.slice(0, 8) !== rp[2]) refuse(`the author's full hash is not at hand or does not match the reporter file's name, so the reporter file is not judged`);
         if (!Array.isArray(done.reporters) || !done.reporters.some((h) => typeof h === 'string' && FULL_HASH_RE.test(h) && h === author)) refuse(`no first report is on record for this account on the step ${done.id}, so its reporter file is not judged`);
+      } else if (V_FILE_RE.test(file)) {
+        // A VALUE FILE: judged against the checked entry's template with the file name's k put in (valueGap, as for an open row).
+        if (typeof done.template !== 'string' || !done.template.trim() || done.value_holes === undefined || done.value_max === undefined) refuse(`the desk gives no template for the checked value step ${done.id}, so no second file of it is judged`);
+        if (typeof author !== 'string' || !FULL_HASH_RE.test(author) || !Array.isArray(done.lease_holders) || !done.lease_holders.some((h) => typeof h === 'string' && FULL_HASH_RE.test(h) && h === author)) refuse(`this account held no lease on the step ${done.id} on our record, so its value file is not judged`);
+        const kOn = typeof done.file === 'string' && V_FILE_RE.test(done.file) ? /__k([0-9]+)\.lean$/.exec(done.file)[1] : refuse(`the checked value step ${done.id} names no value file of its own, so no second file of it is judged`);
+        if (/__k([0-9]+)\.lean$/.exec(file)?.[1] !== kOn) refuse(`a second value file of a checked step must claim the same value k=${kOn} as the proof on record`);
+        if (modified && done.file !== file) refuse(`the pull request modifies ${file}, which is not the file of the checked step ${done.id}; only that file may already be on main`);
+        return { ...valueGap(done, file, 'check'), kind: 'surplus' };
       } else if (done.file !== file) refuse(`the file of the checked step ${done.id} is not the file of this pull request`);
       if (done.module !== undefined && done.module !== moduleOf(done.file)) refuse(`the checked step ${done.id} names a module that is not its file`);
       if (typeof done.statement !== 'string' || !done.statement.trim() || done.statement.includes('\0')) refuse(`the desk gives no statement for the checked step ${done.id} yet, so no second file of it is judged`);
@@ -315,6 +335,7 @@ export function checkGap(gaps, pick, file, want, author) {
   const g = found[0];
   if (typeof g.id !== 'string' || !GAP_RE.test(g.id)) refuse('the posted gap has a malformed id');
   if (rp) refuse(`the step ${g.id} is still open, so a reporter file is not judged; send lean/PEqualNP/Outside/${rp[1]}.lean`);
+  if (modified) refuse(`the file must be added, not modified`);
   checkFileKind(file, want);
   if (g.kind === 'value') return valueGap(g, file, want);
   if (V_FILE_RE.test(file)) refuse(`${file} is a value file, and the desk does not post gap ${g.id} as a value step`);
@@ -738,16 +759,18 @@ export function importClosure(listed, read, judged) {
 const put = (dir, name, value) => writeFileSync(join(dir, name), value);
 const main = () => {
   const [cmd, ...a] = process.argv.slice(2);
-  if (cmd === 'pr' && a.length === 6) {
-    const r = checkPr(json(a[0]), json(a[1]), listing(a[2]), a[3], a[4]);
+  if (cmd === 'pr' && (a.length === 6 || a.length === 7)) {
+    const r = checkPr(json(a[0]), json(a[1]), listing(a[2]), a[3], a[4], a[6]);
     for (const [k, v] of Object.entries(r)) put(a[5], `pr.${k}`, `${v}\n`);
   } else if ((cmd === 'gap' && (a.length === 4 || a.length === 5)) || (cmd === 'gap-of-file' && a.length === 3)) {
     const byId = cmd === 'gap';
     const [gapsPath, file, out] = byId ? [a[0], a[2], a[3]] : a;
     if (byId && !GAP_RE.test(a[1])) refuse('the gap id is malformed');
-    // A reporter file is bound to the author's full hash, which the pr mode wrote into this same folder (pr.author_sha256).
-    let author; if (REPORTER_FILE_RE.test(file)) { try { author = readFileSync(join(out, 'pr.author_sha256'), 'utf8').replace(/\n$/, ''); } catch { author = undefined; } }
-    const g = checkGap(json(gapsPath), byId ? (x) => x?.id === a[1] : rowOfFile(file), file, byId ? a[4] : undefined, author);
+    // A reporter file, and a value file of a surplus run, is bound to the author's full hash, which the pr mode wrote into this same folder (pr.author_sha256).
+    let author; if (REPORTER_FILE_RE.test(file) || V_FILE_RE.test(file)) { try { author = readFileSync(join(out, 'pr.author_sha256'), 'utf8').replace(/\n$/, ''); } catch { author = undefined; } }
+    // The change type the pr mode wrote into this same folder (pr.status), when it is there.
+    let status; try { status = readFileSync(join(out, 'pr.status'), 'utf8').replace(/\n$/, ''); } catch { status = undefined; }
+    const g = checkGap(json(gapsPath), byId ? (x) => x?.id === a[1] : rowOfFile(file), file, byId ? a[4] : undefined, author, status);
     put(out, 'gap.id', `${g.id}\n`);
     put(out, 'statement.txt', g.statement);          // the posted text, byte for byte
     put(out, 'imports.json', JSON.stringify(g.imports));
