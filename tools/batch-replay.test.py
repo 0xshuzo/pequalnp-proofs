@@ -20,8 +20,8 @@ def offline(path, raw=False):
 br.api = offline
 
 
-def accepted(rests, file_sha=H, stmt_sha=H):
-    man = json.dumps({"rests_on": rests}); out = json.dumps({"file_sha256": file_sha, "statement_sha256": stmt_sha})
+def accepted(rests, file_sha=H, stmt_sha=H, **man_extra):
+    man = json.dumps({"rests_on": rests, **man_extra}); out = json.dumps({"file_sha256": file_sha, "statement_sha256": stmt_sha})
     return ["----- last line -----", "  | ACCEPTED L_x_1", "----- MANIFEST -----", "  | MANIFEST " + man,
             f"base commit: {BASE}", "OUTSIDE " + out, "VERDICT: ACCEPTED L_x_1"]
 
@@ -41,6 +41,14 @@ class Evidence(unittest.TestCase):
         for args in (([{"sha256": n}],), ([{"sha256": H}], n), ([{"sha256": H}], H, n)):
             rec, why = br.evidence(accepted(*args))
             self.assertIsNone(rec, args); self.assertIn("missing evidence", why)
+
+    def test_the_checker_record_statement_hash_is_the_runner_one(self):
+        # tools/check-lean.mjs's MANIFEST carries statement_sha256 (the runner's hash of the same file): read and compared.
+        rec, why = br.evidence(accepted([{"sha256": H}], statement_sha256=H))
+        self.assertIsNone(why); self.assertEqual(rec["manifest"]["statement_sha256"], rec["statement_sha256"])
+        for bad in ("d" * 64, int("1" * 64), None):
+            rec, why = br.evidence(accepted([{"sha256": H}], statement_sha256=bad))
+            self.assertIsNone(rec, bad); self.assertIn("statement hash", why)
 
 
 SINGLE = [f"pull request: 5   gap: G1", f"head commit: {HEAD}", f"base commit: {BASE}",

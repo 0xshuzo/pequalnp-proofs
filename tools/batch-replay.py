@@ -235,6 +235,10 @@ def evidence(raw):
         if not (isinstance(rests, list) and rests and all(hex64(x.get("sha256")) for x in rests)
                 and hex64(oj.get("file_sha256")) and hex64(oj.get("statement_sha256"))):
             return None, "missing evidence (file hash, statement hash or rests-on hashes)"
+        # The checker's record names the statement it judged (check-lean.mjs, statement_sha256 since 6 Dec): it must be
+        # the runner's hash of the same file. A record from a checker before that carries none.
+        if "statement_sha256" in mj and mj["statement_sha256"] != oj["statement_sha256"]:
+            return None, "different evidence (the MANIFEST's statement hash is not the OUTSIDE record's)"
         # The check job prints no checker version of its own: the checker is the one at the base commit, so the base
         # commit stands for it (and must be the same commit on both sides).
         return {"verdict": v, "last": last, "manifest": mj, "file_sha256": oj["file_sha256"],

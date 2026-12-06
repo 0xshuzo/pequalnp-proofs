@@ -21,9 +21,11 @@
 //   metadata node, or more than 2000 printed characters is refused (reduce-child); one that contains
 //   S as a subterm or that `decide` evaluates to false is refused (reduce-waste).
 // On acceptance it prints, before the last line, one line recorded with the result:
-//   MANIFEST {"rests_on":[{"module","sha256"}...],"defs":[{"module","sha256"}...]}
+//   MANIFEST {"rests_on":[{"module","sha256"}...],"defs":[{"module","sha256"}...],"statement_sha256"}
 // the source hash of every project module the theorem rests on and of every module of the
-// definitions root, so a later change to a helper or to a definition is visible.
+// definitions root, so a later change to a helper or to a definition is visible, and the sha256 of
+// the statement file's bytes as read at the start: the runner's statement hash (authoritative.yml,
+// sha256sum in/statement.txt), so a record made here names the statement the way a hosted run does.
 // Steps 2 to 4 are lean/CheckLemma.lean. Any other outcome is a non-zero exit:
 //   1 = REJECTED (the last line says why): the checker ran and the file is not a proof it accepts;
 //   3 = CHECKER FAULT: the checker could not judge (a missing path, a build that failed for a
@@ -264,7 +266,10 @@ const hashed = (mods) => mods.sort().map((m) => {
   if (!existsSync(src)) fault(`the source of ${m}, which the proof rests on, is not in the judged tree (${src}). Run it again on the finished files.`);
   return { module: m, sha256: sha256(readFileSync(src)) };
 });
-const manifest = { rests_on: hashed(listed('MODULES')), defs: hashed(listed('DEFS')) };
+// ---- record: BEGIN. The suite (check-lean-record.test.mjs) reads this block as text and runs it with sha256.
+const record = (rests_on, defs, statementBytes) => ({ rests_on, defs, statement_sha256: sha256(statementBytes) });
+// ---- record: END
+const manifest = record(hashed(listed('MODULES')), hashed(listed('DEFS')), statementBytes);
 if (!manifest.rests_on.some((m) => m.module === module)) fault('the verifier did not list the lemma module among what it checked');
 const fresh = lake(['build', '--no-build', `+${module}`, `+${DEFS_ROOT}`]);
 if (fresh.error || fresh.status !== 0) fault('a source file changed while the checker ran. Run it again on the finished files.');
