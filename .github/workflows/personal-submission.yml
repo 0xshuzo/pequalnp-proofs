@@ -1540,7 +1540,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'standard_heads': {'pnp-base-c86c31c79251': 'c86c31c7925192270e4bc4a5f8755dcb484de18c', 'pnp-base-c946b4275ae1': 'c946b4275ae1653a241f56be1854504e91d205db', 'pnp-base-cca1c9394a2d': 'cca1c9394a2d4202b583d3da9f3edf24ac5485f1', 'pnp-base-cce66d5278fa': 'cce66d5278fa50bf4204c62d537f758f81a376ba'}}
+          CANDIDATE = {'advisory': {'task': 'L-lib-29712', 'leased_task': 'L-lib-29712', 'proof': 'ca68a1fc6b88a38b5e17fa9b5468b5ceac42d92a', 'head_ref': 'pnp/l-lib-29712-g1796590789', 'base_pr': 827, 'advisory_pr': 828, 'base_ref': 'pnp-base-bc7bca12f499', 'base_sha': 'bc7bca12f499a5fb7f1c9175fe09fccc8d359a19', 'advisory_ref': 'pnp-advisory-bc7bca12f499-own-pr', 'advisory_sha': '20af3223ceafb9eb8da4bd88bd057925af42ea5b'}, 'ci_attempt': 1, 'task': 'L-lib-29712', 'defer_competing_table': False, 'leased_task': 'L-lib-29712', 'file': 'lean/PEqualNP/Outside/L_lib_29712.lean', 'branch': 'pnp/l-lib-29712-g1796590789', 'kind': 'check', 'run': '47703467882', 'ci_sha': 'ca68a1fc6b88a38b5e17fa9b5468b5ceac42d92a', 'desk_prs': [], 'sha': 'ca68a1fc6b88a38b5e17fa9b5468b5ceac42d92a', 'base': 'bc7bca12f499a5fb7f1c9175fe09fccc8d359a19', 'blob': 'e9aa3274e5f4bc21dfd91be10d092cfaaa665224', 'statement': '94be6783befdbdc3747c4d27622472171e12c33e1d50931a2abca81e4993ea79', 'until': 1796592745}
           
           if __name__ == '__main__':
               main()
