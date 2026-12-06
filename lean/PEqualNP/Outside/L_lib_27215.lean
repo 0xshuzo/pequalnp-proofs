@@ -1,0 +1,16 @@
+import Mathlib
+import PEqualNP.Defs
+
+set_option synthInstance.maxHeartbeats 4000000 in
+set_option synthInstance.maxSize 400000 in
+set_option maxRecDepth 100000 in
+theorem PEqualNP.Outside.L_lib_27215 : (
+  ∀ (E : List (ℕ × ℕ)),
+    E = [(0, 1), (0, 2), (0, 11), (0, 13), (0, 14), (0, 17), (0, 20), (1, 5), (1, 9), (1, 12), (2, 4), (2, 8), (2, 16), (2, 18), (2, 19), (3, 9), (3, 11), (3, 18), (4, 7), (4, 9), (4, 15), (5, 11), (5, 16), (5, 18), (5, 20), (6, 7), (6, 8), (6, 16), (6, 19), (7, 11), (7, 12), (7, 13), (7, 17), (7, 20), (8, 9), (8, 11), (8, 12), (8, 17), (9, 10), (9, 13), (9, 14), (9, 16), (9, 19), (9, 20), (10, 11), (10, 12), (10, 17), (11, 19), (12, 15), (12, 18), (13, 15), (14, 18), (15, 17), (15, 20), (16, 17), (17, 19)] →
+    ¬ ∃ col : ℕ → Fin 3, ∀ e ∈ E, col e.1 ≠ col e.2
+  ) := by
+  intro E hE
+  subst hE
+  rintro ⟨col, h⟩
+  have key : ∀ c9 : Fin 3, ∀ c8 : Fin 3, c8 ≠ c9 → ∀ c11 : Fin 3, c8 ≠ c11 → ∀ c19 : Fin 3, c9 ≠ c19 → c11 ≠ c19 → ∀ c17 : Fin 3, c8 ≠ c17 → c17 ≠ c19 → ∀ c10 : Fin 3, c9 ≠ c10 → c10 ≠ c11 → c10 ≠ c17 → ∀ c0 : Fin 3, c0 ≠ c11 → c0 ≠ c17 → ∀ c2 : Fin 3, c2 ≠ c8 → c2 ≠ c19 → c0 ≠ c2 → ∀ c16 : Fin 3, c9 ≠ c16 → c16 ≠ c17 → c2 ≠ c16 → ∀ c6 : Fin 3, c6 ≠ c8 → c6 ≠ c19 → c6 ≠ c16 → ∀ c7 : Fin 3, c7 ≠ c11 → c7 ≠ c17 → c6 ≠ c7 → ∀ c12 : Fin 3, c8 ≠ c12 → c10 ≠ c12 → c7 ≠ c12 → ∀ c20 : Fin 3, c9 ≠ c20 → c0 ≠ c20 → c7 ≠ c20 → ∀ c5 : Fin 3, c5 ≠ c11 → c5 ≠ c16 → c5 ≠ c20 → ∀ c1 : Fin 3, c1 ≠ c9 → c0 ≠ c1 → c1 ≠ c12 → c1 ≠ c5 → ∀ c15 : Fin 3, c15 ≠ c17 → c12 ≠ c15 → c15 ≠ c20 → ∀ c4 : Fin 3, c4 ≠ c9 → c2 ≠ c4 → c4 ≠ c7 → c4 ≠ c15 → ∀ c13 : Fin 3, c9 ≠ c13 → c0 ≠ c13 → c7 ≠ c13 → c13 ≠ c15 → ∀ c18 : Fin 3, c2 ≠ c18 → c12 ≠ c18 → c5 ≠ c18 → ∀ c3 : Fin 3, c3 ≠ c9 → c3 ≠ c11 → c3 ≠ c18 → ∀ c14 : Fin 3, c9 ≠ c14 → c0 ≠ c14 → c14 ≠ c18 → False := by decide +kernel
+  exact key (col 9) (col 8) (h (8, 9) (by decide)) (col 11) (h (8, 11) (by decide)) (col 19) (h (9, 19) (by decide)) (h (11, 19) (by decide)) (col 17) (h (8, 17) (by decide)) (h (17, 19) (by decide)) (col 10) (h (9, 10) (by decide)) (h (10, 11) (by decide)) (h (10, 17) (by decide)) (col 0) (h (0, 11) (by decide)) (h (0, 17) (by decide)) (col 2) (h (2, 8) (by decide)) (h (2, 19) (by decide)) (h (0, 2) (by decide)) (col 16) (h (9, 16) (by decide)) (h (16, 17) (by decide)) (h (2, 16) (by decide)) (col 6) (h (6, 8) (by decide)) (h (6, 19) (by decide)) (h (6, 16) (by decide)) (col 7) (h (7, 11) (by decide)) (h (7, 17) (by decide)) (h (6, 7) (by decide)) (col 12) (h (8, 12) (by decide)) (h (10, 12) (by decide)) (h (7, 12) (by decide)) (col 20) (h (9, 20) (by decide)) (h (0, 20) (by decide)) (h (7, 20) (by decide)) (col 5) (h (5, 11) (by decide)) (h (5, 16) (by decide)) (h (5, 20) (by decide)) (col 1) (h (1, 9) (by decide)) (h (0, 1) (by decide)) (h (1, 12) (by decide)) (h (1, 5) (by decide)) (col 15) (h (15, 17) (by decide)) (h (12, 15) (by decide)) (h (15, 20) (by decide)) (col 4) (h (4, 9) (by decide)) (h (2, 4) (by decide)) (h (4, 7) (by decide)) (h (4, 15) (by decide)) (col 13) (h (9, 13) (by decide)) (h (0, 13) (by decide)) (h (7, 13) (by decide)) (h (13, 15) (by decide)) (col 18) (h (2, 18) (by decide)) (h (12, 18) (by decide)) (h (5, 18) (by decide)) (col 3) (h (3, 9) (by decide)) (h (3, 11) (by decide)) (h (3, 18) (by decide)) (col 14) (h (9, 14) (by decide)) (h (0, 14) (by decide)) (h (14, 18) (by decide))
