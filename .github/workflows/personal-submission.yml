@@ -1540,7 +1540,7 @@ jobs:
                       submit(CANDIDATE)
           
           
-          CANDIDATE = {'cleanup_refs': 1, 'cleanup_branches': ['pnp/verify-lemmas-f1d0fe8e234c', 'pnp/verify-lemmas-f1d101c2b836', 'pnp/verify-lemmas-f1d46a449ee9', 'pnp/verify-lemmas-f1e252b07913', 'pnp/verify-lemmas-f1feda05d179', 'pnp/verify-lemmas-f211cdcad806', 'pnp/verify-lemmas-f220a48e37ac', 'pnp/verify-lemmas-f223653747f2']}
+          CANDIDATE = {'advisory': {'task': 'L-clb-839', 'leased_task': 'L-clb-839', 'proof': '70d8fe436297c9a91e74861daecedeed515bea06', 'head_ref': 'pnp/l-clb-839-g1796568459', 'base_pr': 815, 'advisory_pr': 816, 'base_ref': 'pnp-base-dd45141bf845', 'base_sha': 'dd45141bf845bb70329e378321973c58a5e90341', 'advisory_ref': 'pnp-advisory-dd45141bf845-own-pr', 'advisory_sha': 'eb4bb199ab206479767f43d4d2226e11936d16bb'}, 'ci_attempt': 1, 'task': 'L-clb-839', 'defer_competing_table': False, 'leased_task': 'L-clb-839', 'file': 'lean/PEqualNP/Outside/L_clb_839.lean', 'branch': 'pnp/l-clb-839-g1796568459', 'kind': 'check', 'run': '47666875535', 'ci_sha': '70d8fe436297c9a91e74861daecedeed515bea06', 'desk_prs': [], 'sha': '70d8fe436297c9a91e74861daecedeed515bea06', 'base': 'dd45141bf845bb70329e378321973c58a5e90341', 'blob': '7817b0bf9aeaf5ac545ccd23b2b39c6b9cc87d3a', 'statement': '1e92dd1b81ef7524a34c345adb7a50956ce8ef9c39faacab6a55e9dc511ce63e', 'until': 1796571430}
           
           if __name__ == '__main__':
               main()
