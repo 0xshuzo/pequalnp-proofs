@@ -1,0 +1,54 @@
+name: PNP v2 offline Lean checks
+on:
+  push:
+    branches: [pnp/dec01-v2-checks]
+permissions: {}
+concurrency:
+  group: dec01-v2-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  lean:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      IMAGE: og2-edge.pequalnp.workers.dev/judge/pnp@sha256:908cb6fbb3e89a62cc0d2ab63f9bc11f2ef7236c7264fa6cd01b753a70e62abb
+    steps:
+      - name: Fetch and verify proof bytes at this commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 0xshuzo/pequalnp-proofs
+          mkdir inputs
+          base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/dec01-v2"
+          curl --retry 3 -fsSL "$base/sources.sha256" -o sources.sha256
+          while read -r sha name; do
+            [[ "$sha" =~ ^[0-9a-f]{64}$ && "$name" =~ ^[A-Za-z][A-Za-z0-9_]*\.lean$ ]]
+            curl --retry 3 -fsSL "$base/$name" -o "inputs/$name"
+          done < sources.sha256
+          (cd inputs && sha256sum --strict -c ../sources.sha256)
+      - name: Pull the PNP judge by digest
+        run: docker pull "$IMAGE"
+      - name: Compile the same bytes with the PNP resource limits
+        shell: bash
+        run: |
+          set -euo pipefail
+          result=0
+          while read -r sha name; do
+            started=$SECONDS
+            code=0
+            timeout 1800 docker run --rm --pull never --network none --read-only --cap-drop ALL \
+              --security-opt no-new-privileges --user 65534:65534 --pids-limit 512 --memory 8g \
+              --cpus 2 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=2g \
+              -v "$PWD/inputs:/in:ro" --workdir /in --entrypoint /bin/sh "$IMAGE" -c '
+              set -eu
+              libpath=""
+              for d in "${OG_JUDGE_LIB}"/.lake/packages/*/.lake/build/lib/lean; do
+                if test -d "$d"; then libpath="${libpath:+$libpath:}$d"; fi
+              done
+              export LEAN_PATH="$libpath"
+              exec lean "$1"' lean "$name" || code=$?
+            echo "$name $sha exit=$code elapsed=$((SECONDS-started))s" >> "$GITHUB_STEP_SUMMARY"
+            echo "LEAN_RESULT $name $sha exit=$code elapsed=$((SECONDS-started))s"
+            if [[ "$code" != 0 ]]; then result=1; fi
+          done < sources.sha256
+          exit "$result"
