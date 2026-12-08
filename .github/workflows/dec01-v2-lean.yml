@@ -46,7 +46,7 @@ jobs:
                 if test -d "$d"; then libpath="${libpath:+$libpath:}$d"; fi
               done
               export LEAN_PATH="$libpath"
-              exec lean "$1"' lean "$name" || code=$?
+              exec lean "$1"' lean "$name" 2>&1 | sed 's/^/lean: /' || code=$?
             echo "$name $sha exit=$code elapsed=$((SECONDS-started))s" >> "$GITHUB_STEP_SUMMARY"
             echo "LEAN_RESULT $name $sha exit=$code elapsed=$((SECONDS-started))s"
             if [[ "$code" != 0 ]]; then result=1; fi
