@@ -1,0 +1,1 @@
+{"base":"10cf4a3f65170dc923f9dd76e025e1af3ee8c7dd","deleted_from_working":[],"ref":"ref: refs/heads/pnp/l-meta-9762-g1795736959","sparse_cone":true,"sparse_patterns":"/*\n!/*/\n/.github/\n!/.github/*/\n/lean/\n!/lean/*/\n/lean/PEqualNP/\n!/lean/PEqualNP/*/\n/.github/scripts/\n/lean/PEqualNP/Defs/\n","staged":[],"working":[],"worktree":"L-meta-9762-g1795736959"}
