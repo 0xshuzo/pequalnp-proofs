@@ -1584,100 +1584,14 @@ theorem parity_odd_expected (F : DMFormula n) (ev : ∀ x, F.eval x = par x) (p 
   exact lower
 end ParityTree
 namespace ParityTree
-set_option maxRecDepth 65536
-
-private theorem scalar_finish (threshold base u q U Q coeff : ℝ)
-    (sign : 0≤coeff) (ub : u ≤ U) (qb : q ≤ Q)
-    (h : threshold < base + ((1-U)/2-coeff*Q)) : threshold < base+((1-u)/2-coeff*q) := by
-  linarith only [ub,h,mul_le_mul_of_nonneg_left qb sign]
-
-private theorem squareStep (v a b : ℝ) (n : ℕ) (pos : 0≤v) (h : v^n≤a) (c : a*a≤b) : v^(n+n)≤b := by
-  rw [pow_add]
-  exact (mul_self_le_mul_self (pow_nonneg pos _) h).trans c
-
-/-- Rational interval arithmetic by successive squaring at width 16384. -/
-theorem odd_numeric_certificate :
-    let p : ℝ := 9/65536
-    let n : ℕ := 16384
-    (1248576620227/1000000000000:ℝ)*((p*n)^2+1) <
-      (p*n)^2+(p*n)*(1-p) + ((1-(1-2*p)^n)/2 - (n:ℝ)*p*(1-p)^(n-1)) := by
-  let p : ℝ := 9/65536
-  change (1248576620227/1000000000000:ℝ)*((p*16384)^2+1) <
-      (p*16384)^2+(p*16384)*(1-p)+((1-(1-2*p)^16384)/2 - 16384*p*(1-p)^16383)
-  let q : ℝ := 1-p
-  have qpos : 0≤q := by norm_num [q,p]
-  have q0 : q^1 ≤ (65527/65536:ℝ) := by norm_num [q,p]
-  have q1 : q^2 ≤ (4293787729/4294967296:ℝ) := squareStep q _ _ 1 qpos q0 (by norm_num)
-  have q2 : q^4 ≤ (1152288316356936091/1152921504606846976:ℝ) := squareStep q _ _ 2 qpos q1 (by norm_num)
-  have q3 : q^8 ≤ (35989233620502401/36028797018963968:ℝ) := squareStep q _ _ 4 qpos q2 (by norm_num)
-  have q4 : q^16 ≤ (575195418668839213/576460752303423488:ℝ) := squareStep q _ _ 8 qpos q3 (by norm_num)
-  have q5 : q^32 ≤ (1147865724893189311/1152921504606846976:ℝ) := squareStep q _ _ 16 qpos q4 (by norm_num)
-  have q6 : q^64 ≤ (1142832115733564073/1152921504606846976:ℝ) := squareStep q _ _ 32 qpos q5 (by norm_num)
-  have q7 : q^128 ≤ (1132831020614391549/1152921504606846976:ℝ) := squareStep q _ _ 64 qpos q6 (by norm_num)
-  have q8 : q^256 ≤ (1113090627712646367/1152921504606846976:ℝ) := squareStep q _ _ 128 qpos q7 (by norm_num)
-  have q9 : q^512 ≤ (1074635819135171249/1152921504606846976:ℝ) := squareStep q _ _ 256 qpos q8 (by norm_num)
-  have q10 : q^1024 ≤ (250416472230286065/288230376151711744:ℝ) := squareStep q _ _ 512 qpos q9 (by norm_num)
-  have q11 : q^2048 ≤ (870254001698345547/1152921504606846976:ℝ) := squareStep q _ _ 1024 qpos q10 (by norm_num)
-  have q12 : q^4096 ≤ (82111187149970165/144115188075855872:ℝ) := squareStep q _ _ 2048 qpos q11 (by norm_num)
-  have q13 : q^8192 ≤ (374269895918456805/1152921504606846976:ℝ) := squareStep q _ _ 4096 qpos q12 (by norm_num)
-  have q14 : q^16384 ≤ (15187282311836561/144115188075855872:ℝ) := squareStep q _ _ 8192 qpos q13 (by norm_num)
-  let u : ℝ := 1-2*p
-  have upos : 0≤u := by norm_num [u,p]
-  have u0 : u^1 ≤ (32759/32768:ℝ) := by norm_num [u,p]
-  have u1 : u^2 ≤ (1073152081/1073741824:ℝ) := squareStep u _ _ 1 upos u0 (by norm_num)
-  have u2 : u^4 ≤ (1151655388954630561/1152921504606846976:ℝ) := squareStep u _ _ 2 upos u1 (by norm_num)
-  have u3 : u^8 ≤ (575195331862823121/576460752303423488:ℝ) := squareStep u _ _ 4 upos u2 (by norm_num)
-  have u4 : u^16 ≤ (1147865378431309283/1152921504606846976:ℝ) := squareStep u _ _ 8 upos u3 (by norm_num)
-  have u5 : u^32 ≤ (1142831425848510391/1152921504606846976:ℝ) := squareStep u _ _ 16 upos u4 (by norm_num)
-  have u6 : u^64 ≤ (141603706614908999/144115188075855872:ℝ) := squareStep u _ _ 32 upos u5 (by norm_num)
-  have u7 : u^128 ≤ (1113087939990166231/1152921504606846976:ℝ) := squareStep u _ _ 64 upos u6 (by norm_num)
-  have u8 : u^256 ≤ (134328828675769885/144115188075855872:ℝ) := squareStep u _ _ 128 upos u7 (by norm_num)
-  have u9 : u^512 ≤ (250414053568131203/288230376151711744:ℝ) := squareStep u _ _ 256 upos u8 (by norm_num)
-  have u10 : u^1024 ≤ (435118595490550123/576460752303423488:ℝ) := squareStep u _ _ 512 upos u9 (by norm_num)
-  have u11 : u^2048 ≤ (328432059572400837/576460752303423488:ℝ) := squareStep u _ _ 1024 upos u10 (by norm_num)
-  have u12 : u^4096 ≤ (374240977634474935/1152921504606846976:ℝ) := squareStep u _ _ 2048 upos u11 (by norm_num)
-  have u13 : u^8192 ≤ (121479483886084331/1152921504606846976:ℝ) := squareStep u _ _ 4096 upos u12 (by norm_num)
-  have u14 : u^16384 ≤ (1599985877861405/144115188075855872:ℝ) := squareStep u _ _ 8192 upos u13 (by norm_num)
-  have bound : q^16383 ≤ (15187282311836561/144095396866555904:ℝ) := by
-    have pos : 0<q := by norm_num [q,p]
-    apply (mul_le_mul_iff_left₀ pos).mp
-    calc
-      q^16383*q = q^16384 := (pow_succ q 16383).symm
-      _ ≤ (15187282311836561/144115188075855872:ℝ) := q14
-      _ = (15187282311836561/144095396866555904:ℝ) * q := by norm_num [q,p]
-  change (1248576620227/1000000000000:ℝ)*((p*16384)^2+1) <
-      (p*16384)^2+(p*16384)*(1-p)+((1-u^16384)/2 - 16384*p*q^16383)
-  have calcBound : (1248576620227/1000000000000:ℝ)*((p*16384)^2+1) <
-      (p*16384)^2+(p*16384)*(1-p)+((1-(1599985877861405/144115188075855872:ℝ))/2 - 16384*p*(15187282311836561/144095396866555904:ℝ)) := by norm_num [p]
-  exact scalar_finish _ _ _ _ _ _ (16384*p) (by norm_num [p]) u14 bound calcBound
-end ParityTree
-namespace ParityTree
 open AndreevFloor AndreevFloor.BlockHit
-set_option maxRecDepth 65536
 
-@[irreducible] noncomputable def wideExpectation (p : ℝ) (F : DMFormula 16384) : ℝ :=
-  ∑ r : Fin 16384 → Option Bool, allWeight p r * (leastResidual F r : ℝ)
-private theorem wideExpectation_eq (p : ℝ) (F : DMFormula 16384) :
-    wideExpectation p F = ∑ r : Fin 16384 → Option Bool, allWeight p r * (leastResidual F r : ℝ) := by
-  unfold wideExpectation <;> rfl
-
-/-- One concrete positive-width, rational-probability counterexample exceeding 1.248576620227. -/
-theorem odd_width_counterexample :
-    ∃ F : DMFormula 16384, F.leaves = 268435456 ∧
-      (1248576620227/1000000000000:ℝ)*((9/65536:ℝ)^2*F.leaves+1) < wideExpectation (9/65536) F := by
-  classical
-  obtain ⟨F,sz,ev⟩ := balanced_parity 14 (Finset.univ : Finset (Fin 16384)) (by simp)
-  have size : F.leaves=268435456 := sz
-  refine ⟨F,size,?_⟩
-  let p : ℝ := 9/65536
-  let lower : ℝ := (p*16384)^2+(p*16384)*(1-p)+((1-(1-2*p)^16384)/2-16384*p*(1-p)^16383)
-  have l := parity_odd_expected F ev p (by norm_num [p]) (by norm_num [p])
-  rw [←wideExpectation_eq] at l
-  change lower ≤ wideExpectation p F at l
-  have price : p^2*F.leaves = (p*16384)^2 := by rw [size]; push_cast; ring
-  have h : (1248576620227/1000000000000:ℝ)*(p^2*F.leaves+1) < lower := by
-    rw [price]
-    exact odd_numeric_certificate
-  change (1248576620227/1000000000000:ℝ)*(p^2*F.leaves+1) < wideExpectation p F
-  exact joinBound ((1248576620227/1000000000000:ℝ)*(p^2*F.leaves+1)) lower (wideExpectation p F) h l
+/-- The bound applies to an actual balanced formula of exact leaf size for every chosen width and live probability. -/
+theorem balanced_odd_lower (m : ℕ) (p : ℝ) (h0 : 0≤p) (h1 : p≤1) :
+    ∃ F : DMFormula (2^m), F.leaves = (2^m)^2 ∧
+      (p*(2^m:ℕ))^2+(p*(2^m:ℕ))*(1-p) + ((1-(1-2*p)^(2^m:ℕ))/2 -
+        ((2^m:ℕ):ℝ)*p*(1-p)^((2^m:ℕ)-1)) ≤
+      ∑ r : Fin (2^m) → Option Bool, allWeight p r*(leastResidual F r : ℝ) := by
+  obtain ⟨F,sz,ev⟩ := balanced_parity m (Finset.univ : Finset (Fin (2^m))) (by simp)
+  exact ⟨F,sz,parity_odd_expected F ev p h0 h1⟩
 end ParityTree
