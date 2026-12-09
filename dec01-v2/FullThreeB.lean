@@ -168,6 +168,7 @@ def allow (t : Fin 12) (r : Fin 6) (c : Fin 9) (j : V) : Bool := (validMasks t c
 def legalBit (r : Fin 6) (c : Fin 9) (j : V) : Bool := decide (j≠(pq c).1 ∧ images r j≠(pq c).2)
 def fitsChoice (t : Fin 12) (k : Fin 5) (j : V) : Bool := (guardAt t k).elim true (fun i => decide (i=j))
 
+set_option maxHeartbeats 4000000 in
 theorem choose_table : ∀ s : Fin 5 → V, (∀ k,legalBit (probe k).1 (probe k).2 (s k)=true) →
     ∃ t, ∀ k,fitsChoice t k (s k)=true := by decide
 theorem allow_of : ∀ t r c j, legalBit r c j=true →

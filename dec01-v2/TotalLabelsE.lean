@@ -245,6 +245,7 @@ theorem rare_small (h : ℕ) (large : 2 * h + 2 ^ (h + 1) < m)
 
 /-- At every finite scale, all but one output contribute logarithmically many
 labels beyond their m mandatory singleton-image labels. -/
+include G in
 theorem total_labels (h : ℕ) (large : 2 * h + 2 ^ (h + 1) < m) :
     m*m + (m-1)*(h+1) ≤ Fintype.card L := by
   classical
