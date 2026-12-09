@@ -221,6 +221,7 @@ theorem khrap (k : ℕ) (P : Prot (Word k) (Word k) (Fin k))
   nlinarith only [ht,hp,hm]
 
 end ParityTree
+
 namespace AndreevFloor
 
 inductive DMFormula (n : ℕ) where
@@ -237,7 +238,83 @@ def DMFormula.leaves : DMFormula n → ℕ
   | .lit _ _ => 1
   | .and l r | .or l r => l.leaves + r.leaves
 
+inductive Atom (n : ℕ) where
+  | fixed (b : Bool)
+  | wire (i : Fin n) (sign : Bool)
+
+def atomValue : Atom n → (Fin n → Bool) → Bool
+  | .fixed b, _ => b
+  | .wire i sign, y => if sign then y i else !y i
+
+inductive Output (n : ℕ) where
+  | fixed (b : Bool)
+  | form (f : DMFormula n)
+
+def value : Output n → (Fin n → Bool) → Bool
+  | .fixed b, _ => b
+  | .form f, y => f.eval y
+
+def price : Output n → ℕ
+  | .fixed _ => 0
+  | .form f => f.leaves
+
+def meet : Output n → Output n → Output n
+  | .fixed true, r => r
+  | .fixed false, _ => .fixed false
+  | l, .fixed true => l
+  | _, .fixed false => .fixed false
+  | .form l, .form r => .form (.and l r)
+
+def join : Output n → Output n → Output n
+  | .fixed false, r => r
+  | .fixed true, _ => .fixed true
+  | l, .fixed false => l
+  | _, .fixed true => .fixed true
+  | .form l, .form r => .form (.or l r)
+
+theorem meet_spec (l r : Output n) (y : Fin n → Bool) :
+    value (meet l r) y = (value l y && value r y) ∧ price (meet l r) ≤ price l + price r := by
+  cases l with
+  | fixed b => cases b <;> simp [meet, value, price]
+  | form t =>
+    cases r with
+    | fixed b => cases b <;> simp [meet, value, price]
+    | form q => simp [meet, value, price, DMFormula.eval, DMFormula.leaves]
+
+theorem join_spec (l r : Output n) (y : Fin n → Bool) :
+    value (join l r) y = (value l y || value r y) ∧ price (join l r) ≤ price l + price r := by
+  cases l with
+  | fixed b => cases b <;> simp [join, value, price]
+  | form t =>
+    cases r with
+    | fixed b => cases b <;> simp [join, value, price]
+    | form q => simp [join, value, price, DMFormula.eval, DMFormula.leaves]
+
+def substitute (σ : Fin n → Atom m) : DMFormula n → Output m
+  | .lit i s => match σ i with
+    | .fixed b => .fixed (if s then b else !b)
+    | .wire j t => .form (.lit j (if s then t else !t))
+  | .and l r => meet (substitute σ l) (substitute σ r)
+  | .or l r => join (substitute σ l) (substitute σ r)
+
+theorem substitute_spec (σ : Fin n → Atom m) (f : DMFormula n) (y : Fin m → Bool) :
+    value (substitute σ f) y = f.eval (fun j => atomValue (σ j) y) ∧
+    price (substitute σ f) ≤ f.leaves := by
+  induction f with
+  | lit i s =>
+    cases e : σ i with
+    | fixed b => cases s <;> cases b <;> simp [e,substitute,price,value,atomValue,DMFormula.eval,DMFormula.leaves]
+    | wire j t => cases s <;> cases t <;> simp [e,substitute,price,value,atomValue,DMFormula.eval,DMFormula.leaves]
+  | and l r il ir =>
+    obtain ⟨eq,le⟩ := meet_spec (substitute σ l) (substitute σ r) y
+    exact ⟨eq.trans (congrArg₂ Bool.and il.1 ir.1),le.trans (Nat.add_le_add il.2 ir.2)⟩
+  | or l r il ir =>
+    obtain ⟨eq,le⟩ := join_spec (substitute σ l) (substitute σ r) y
+    exact ⟨eq.trans (congrArg₂ Bool.or il.1 ir.1),le.trans (Nat.add_le_add il.2 ir.2)⟩
+
 end AndreevFloor
+
+
 namespace ParityTree
 
 private def dmTree (f : AndreevFloor.DMFormula n) : Prot (Word n) (Word n) (Fin n) :=
@@ -350,23 +427,205 @@ theorem residual_parity {n k : ℕ} (f : AndreevFloor.DMFormula n)
 
 end ParityTree
 
+namespace AndreevFloor.BlockHit
+
+noncomputable def atom (p : ℝ) : Option Bool → ℝ
+  | none => p
+  | some _ => (1-p)/2
+
+noncomputable def dead (p : ℝ) (r : Option Bool) : ℝ := if r = none then 0 else atom p r
+
+theorem atom_total (p : ℝ) : ∑ r : Option Bool, atom p r = 1 := by
+  rw [Fintype.sum_option, Fintype.sum_bool]
+  simp [atom] <;> ring
+
+theorem dead_total (p : ℝ) : ∑ r : Option Bool, dead p r = 1-p := by
+  rw [Fintype.sum_option, Fintype.sum_bool]
+  simp [dead, atom] <;> ring
+
+noncomputable def allWeight (p : ℝ) (x : Fin b → Option Bool) : ℝ := ∏ j, atom p (x j)
+
+end AndreevFloor.BlockHit
+
 namespace AndreevFloor
-inductive Output (n : ℕ) where
-  | fixed (b : Bool)
-  | form (f : DMFormula n)
 
-def value : Output n → (Fin n → Bool) → Bool
-  | .fixed b, _ => b
-  | .form f, y => f.eval y
-
-def price : Output n → ℕ
-  | .fixed _ => 0
-  | .form f => f.leaves
+open BlockHit
 
 def clamp (r : Fin n → Option Bool) (x : Fin n → Bool) : Fin n → Bool :=
   fun i => (r i).getD (x i)
 
+def pinAtom (r : Fin n → Option Bool) (i : Fin n) : Atom n :=
+  match r i with
+  | none => .wire i true
+  | some b => .fixed b
+
+theorem pin_eval (r : Fin n → Option Bool) (x : Fin n → Bool) :
+    (fun i => atomValue (pinAtom r i) x) = clamp r x := by
+  funext i
+  cases h : r i <;> simp [h,pinAtom,atomValue,clamp]
+
+theorem clamp_agrees {r : Fin n → Option Bool} {x : Fin n → Bool}
+    (h : ∀ i, r i ≠ none → x i = (r i).getD false) : clamp r x = x := by
+  funext i
+  cases e : r i with
+  | none => simp [clamp,e]
+  | some b =>
+    have v := h i (by simp [e])
+    simpa [clamp,e] using v.symm
+
+def representsCost (f : DMFormula n) (r : Fin n → Option Bool) (k : ℕ) : Prop :=
+  ∃ t : Output n, price t = k ∧ ∀ x, value t x = f.eval (clamp r x)
+
+theorem cost_exists (f : DMFormula n) (r : Fin n → Option Bool) :
+    ∃ k, representsCost f r k := by
+  let t := substitute (pinAtom r) f
+  refine ⟨price t,t,rfl,?_⟩
+  intro x
+  simpa only [t,pin_eval] using (substitute_spec (pinAtom r) f x).1
+
+noncomputable def leastResidual (f : DMFormula n) (r : Fin n → Option Bool) : ℕ := by
+  classical
+  exact Nat.find (cost_exists f r)
+
+theorem least_attained (f : DMFormula n) (r : Fin n → Option Bool) :
+    representsCost f r (leastResidual f r) := by
+  classical
+  exact Nat.find_spec (cost_exists f r)
+
+
 end AndreevFloor
+
+namespace ParityTree
+private def partParity (S : Finset (Fin n)) (x : Word n) : Bool :=
+  decide (((S.filter (fun i => x i = true)).card % 2) = 1)
+
+/-- A signed formula of exactly 4^m leaves computes parity of any set of 2^m
+distinct inputs. Each XOR is expanded into four disjoint subtree occurrences. -/
+theorem balanced_parity (m : ℕ) (S : Finset (Fin n)) (size : S.card = 2^m) :
+    ∃ F : AndreevFloor.DMFormula n,
+      F.leaves = (2^m)^2 ∧ ∀ x, F.eval x = partParity S x := by
+  classical
+  induction m generalizing S with
+  | zero =>
+    have h : S.card = 1 := by simpa using size
+    obtain ⟨i,rfl⟩ := Finset.card_eq_one.mp h
+    refine ⟨.lit i true, by rfl, ?_⟩
+    intro x
+    cases h : x i <;> simp [AndreevFloor.DMFormula.eval,partParity,Finset.filter_singleton,h]
+  | succ m ih =>
+    rw [pow_succ] at size
+    obtain ⟨A,hAS,hA⟩ := Finset.exists_subset_card_eq (s:=S) (n:=2^m) (by omega)
+    let B := S \ A
+    have hB : B.card = 2^m := by
+      dsimp [B]
+      rw [Finset.card_sdiff_of_subset hAS, size, hA]
+      omega
+    obtain ⟨F,hF,vF⟩ := ih A hA
+    obtain ⟨G,hG,vG⟩ := ih B hB
+    refine ⟨.or (.and F (dual G)) (.and (dual F) G), ?_, ?_⟩
+    · simp only [AndreevFloor.DMFormula.leaves,dual_cost,hF,hG,pow_succ (2:ℕ) m]
+      ring
+    intro x
+    let P := fun i : Fin n => x i = true
+    have union : (A.filter P) ∪ (B.filter P) = S.filter P := by
+      ext i
+      by_cases ha : i ∈ A
+      · simp [ha,hAS ha,B]
+      · simp [ha,B]
+    have disj : Disjoint (A.filter P) (B.filter P) := by
+      refine Finset.disjoint_left.mpr ?_
+      intro i hi hj
+      exact (Finset.mem_sdiff.mp (Finset.mem_filter.mp hj).1).2 (Finset.mem_filter.mp hi).1
+    have sum := Finset.card_union_of_disjoint disj
+    rw [union] at sum
+    simp only [AndreevFloor.DMFormula.eval,dual_eval,vF,vG,partParity]
+    change ((decide ((A.filter P).card % 2 = 1) && !(decide ((B.filter P).card % 2 = 1))) ||
+      (!(decide ((A.filter P).card % 2 = 1)) && decide ((B.filter P).card % 2 = 1))) =
+      decide ((S.filter P).card % 2 = 1)
+    by_cases ha : (A.filter P).card % 2 = 1 <;> by_cases hb : (B.filter P).card % 2 = 1
+    all_goals first
+      | have hs : (S.filter P).card % 2 = 1 := by omega
+        simp [ha,hb,hs]
+      | have hs : (S.filter P).card % 2 ≠ 1 := by omega
+        simp [ha,hb,hs]
+
+end ParityTree
+
+namespace ParityTree
+
+/-- A pointwise squared-live lower bound passes to the square of the mean live count. -/
+theorem square_mean {I : Type} [Fintype I] (w k charge : I → ℝ)
+    (positive : ∀ i, 0 ≤ w i) (unit : ∑ i, w i = 1)
+    (localBound : ∀ i, (k i)^2 ≤ charge i) :
+    (∑ i, w i * k i)^2 ≤ ∑ i, w i * charge i := by
+  let μ := ∑ i, w i * k i
+  have v := Finset.sum_nonneg (s:=Finset.univ)
+    (fun i _ => mul_nonneg (positive i) (sq_nonneg (k i - μ)))
+  have expand (i : I) : w i * (k i-μ)^2 =
+      w i * (k i)^2 - (w i * k i)*(2*μ) + w i * μ^2 := by ring
+  simp_rw [expand] at v
+  rw [Finset.sum_add_distrib,Finset.sum_sub_distrib,
+      ←Finset.sum_mul,←Finset.sum_mul,unit] at v
+  have hm : μ^2 ≤ ∑ i, w i * (k i)^2 := by
+    change 0 ≤ (∑ i, w i*(k i)^2) - μ*(2*μ)+1*μ^2 at v
+    nlinarith only [v]
+  exact hm.trans (Finset.sum_le_sum (fun i _ => mul_le_mul_of_nonneg_left (localBound i) (positive i)))
+
+/-- A necessary scalar condition from balanced parity witnesses of size 4^m:
+if the quadratic-live lower bound and a uniform G-shrinkage upper both hold at every
+power-of-two width and every fixed p, the exponent is at most two. -/
+theorem max_shrink_exponent (c G : ℝ)
+    (tests : ∀ (m : ℕ) (p : ℝ), 0 < p → p ≤ 1 →
+      (p*(2:ℝ)^m)^2 ≤ c*(p^G*((2:ℝ)^m)^2+1)) :
+    G ≤ 2 := by
+  have rate (p : ℝ) (hp : 0 < p) (hp1 : p ≤ 1) : p^2 ≤ c*p^G := by
+    by_contra! h
+    let δ := p^2-c*p^G
+    have hδ : 0 < δ := sub_pos.mpr h
+    obtain ⟨m,hm⟩ := exists_nat_gt (c/δ)
+    have hmc := (div_lt_iff₀ hδ).mp hm
+    have growth : ∀ j : ℕ, (j:ℝ)+1 ≤ (2:ℝ)^j := by
+      intro j
+      induction j with
+      | zero => norm_num
+      | succ j ih =>
+        rw [pow_succ,Nat.cast_succ]
+        linarith
+    have one : 1 ≤ (2:ℝ)^m := one_le_pow₀ (by norm_num)
+    have size : (m:ℝ) ≤ ((2:ℝ)^m)^2 := by
+      nlinarith only [growth m,one,sq_nonneg ((2:ℝ)^m-1)]
+    have expensive := mul_le_mul_of_nonneg_right size hδ.le
+    have assumption := tests m p hp hp1
+    dsimp [δ] at hmc expensive
+    nlinarith only [hmc,expensive,assumption]
+  by_contra! bad
+  let δ := G-2
+  have hd : 0 < δ := sub_pos.mpr bad
+  let M := max 1 c + 1
+  have Mpos : 0 < M := by dsimp [M]; linarith [le_max_left (1:ℝ) c]
+  have Mone : 1 ≤ M := by dsimp [M]; linarith [le_max_left (1:ℝ) c]
+  let p := (1/M)^(1/δ)
+  have hp : 0 < p := Real.rpow_pos_of_pos (by positivity) _
+  have hp1 : p ≤ 1 := Real.rpow_le_one (by positivity) (by exact (div_le_one Mpos).mpr Mone) (by positivity)
+  have ident : p^δ = 1/M := by
+    dsimp only [p]
+    rw [←Real.rpow_mul (by positivity),one_div_mul_cancel (ne_of_gt hd),Real.rpow_one]
+  have factor : p^G = p^2 * (1/M) := by
+    calc
+      p^G = p^((2:ℝ)+δ) := by rw [show (2:ℝ)+δ = G by dsimp [δ]; ring]
+      _ = p^(2:ℝ)*p^δ := Real.rpow_add hp _ _
+      _ = _ := by rw [ident]; norm_cast
+  have cost := rate p hp hp1
+  rw [factor] at cost
+  have impossible : p^2*M ≤ p^2*c := by
+    calc
+      p^2*M ≤ (c*(p^2*(1/M)))*M := mul_le_mul_of_nonneg_right cost Mpos.le
+      _ = p^2*c := by field_simp
+  have less : c < M := by dsimp [M]; linarith [le_max_right (1:ℝ) c]
+  exact (not_le_of_gt (mul_lt_mul_of_pos_left less (by positivity : 0 < p^2))) impossible
+
+end ParityTree
+
 namespace ParityTree
 open AndreevFloor
 
@@ -437,4 +696,71 @@ theorem clamp_cost (r : Fin n → Option Bool) (out : AndreevFloor.Output n)
     have w := ok (flip x i)
     simp only [value,par_flip] at v w
     cases sign <;> cases par x <;> simp_all
+end ParityTree
+
+namespace ParityTree
+open AndreevFloor AndreevFloor.BlockHit
+
+private theorem live_mean (p : ℝ) (n : ℕ) :
+    (∑ r : Fin n → Option Bool, allWeight p r *
+      ((Finset.univ.filter (fun i => r i = none)).card : ℝ)) = p*n := by
+  classical
+  have one (i : Fin n) : (∑ r : Fin n → Option Bool,
+      allWeight p r * (if r i = none then (1:ℝ) else 0)) = p := by
+    let mark (j : Fin n) (t : Option Bool) : ℝ :=
+      if j = i then if t = none then 1 else 0 else 1
+    have hr (r : Fin n → Option Bool) :
+        (∏ j, atom p (r j) * mark j (r j)) =
+        allWeight p r * (if r i = none then (1:ℝ) else 0) := by
+      simp [Finset.prod_mul_distrib,allWeight,mark]
+    simp_rw [←hr]
+    rw [←Fintype.prod_sum]
+    have split (j : Fin n) : (∑ t : Option Bool, atom p t * mark j t) =
+        if j = i then p else 1 := by
+      by_cases hj : j = i
+      · simp [hj,mark,Fintype.sum_option,atom]
+      · simp [hj,mark,atom_total]
+    simp [split]
+  have card (r : Fin n → Option Bool) :
+      ((Finset.univ.filter (fun i => r i = none)).card : ℝ) =
+      ∑ i : Fin n, if r i = none then (1:ℝ) else 0 := by
+    rw [←Finset.sum_filter]
+    simp
+  simp_rw [card,Finset.mul_sum]
+  rw [Finset.sum_comm]
+  simp [one,mul_comm]
+
+/-- A uniform real shrinkage exponent for the least-cost signed residual, with
+zero-cost constants and IID restrictions, cannot exceed two. It is enough to
+assume the shrinkage inequality at power-of-two widths. -/
+theorem signed_shrink_exponent (c G : ℝ)
+    (shrink : ∀ (m : ℕ) (p : ℝ), 0 < p → p ≤ 1 →
+      ∀ F : DMFormula (2^m), (∑ r : Fin (2^m) → Option Bool,
+        allWeight p r * (leastResidual F r : ℝ)) ≤ c*(p^G*F.leaves+1)) :
+    G ≤ 2 := by
+  apply max_shrink_exponent c G
+  intro m p hp hp1
+  let n : ℕ := 2^m
+  obtain ⟨F,sz,ev⟩ := balanced_parity m (Finset.univ : Finset (Fin n)) (by simp [n])
+  have parityF (x : Word n) : F.eval x = par x := ev x
+  let k := fun r : Fin n → Option Bool => ((Finset.univ.filter (fun i => r i = none)).card : ℝ)
+  let w := fun r : Fin n → Option Bool => allWeight p r
+  have norm : ∑ r, w r = 1 := by
+    dsimp [w,allWeight]
+    rw [←Fintype.prod_sum]
+    simp [atom_total]
+  have nonneg (r : Fin n → Option Bool) : 0 ≤ w r := Finset.prod_nonneg (fun i _ => by
+    cases t : r i <;> simp only [atom] <;> linarith)
+  have lower (r : Fin n → Option Bool) : (k r)^2 ≤ (leastResidual F r : ℝ) := by
+    obtain ⟨out,cost,h⟩ := least_attained F r
+    have b := clamp_cost r out (fun x => (h x).trans (parityF _))
+    rw [cost] at b
+    exact_mod_cast b
+  have floor := square_mean w k (fun r => (leastResidual F r : ℝ)) nonneg norm lower
+  have mean : ∑ r, w r * k r = p*n := live_mean p n
+  rw [mean] at floor
+  have ceiling := shrink m p hp hp1 F
+  rw [sz] at ceiling
+  simpa only [n,Nat.cast_pow,Nat.cast_ofNat] using floor.trans ceiling
+
 end ParityTree
