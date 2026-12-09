@@ -3553,102 +3553,1247 @@ theorem cycle_score {t : ℕ} (hk : Fintype.card V=2*t) (odd : ∃ u,t=2*u+1)
   rw [Nat.card_eq_fintype_card,Fintype.card_coe] at e
   exact_mod_cast e
 end MatchingRectangleFloor.Alternating
-namespace MatchingRectangleFloor.RawCovariance
-open Finset LayerOrbit Values HarmonicLayers Alternating Star
+
+namespace MatchingRectangleFloor.Mismatch
+open PerfectColor
+variable {V : Type} [Fintype V]
+def Side (a : V→V) (x : V→Bool) := ∀ v,x (a v)= !(x v)
+abbrev Fiber (a b : V→V) (m : V→Bool) := {x : V→Bool // Side a x ∧ Side b (fun v => xor (x v) (m v))}
+private theorem flipdiff : ∀ x y u v k l : Bool,
+    xor x k= !(xor y l) → xor u k= !(xor v l) → xor x u=xor y v := by decide
+private theorem putdiff : ∀ x u k l d : Bool,
+    xor x k= !(xor u l) → xor (xor d x) k = !(xor (xor d u) l) := by decide
+
+noncomputable def torsor (a b : V→V) (m : V→Bool) (start : Fiber a b m) :
+    Fiber a b m ≃ (Parts a b → Bool) where
+  toFun y := Quot.lift (fun v => xor (y.val v) (start.val v)) (by
+    intro v w e
+    rcases e with rfl|rfl
+    · rw [y.property.1,start.property.1];cases y.val v <;> cases start.val v <;> rfl
+    · exact (flipdiff _ _ _ _ _ _ (y.property.2 v) (start.property.2 v)).symm)
+  invFun g := ⟨fun v => xor (g (Quot.mk _ v)) (start.val v),by
+    constructor
+    · intro v
+      have eq : (Quot.mk _ v : Parts a b)=Quot.mk _ (a v) := Quot.sound (Or.inl rfl)
+      dsimp only
+      rw [←eq,start.property.1]
+      cases g (Quot.mk _ v) <;> cases start.val v <;> rfl
+    · intro v
+      have eq : (Quot.mk _ v : Parts a b)=Quot.mk _ (b v) := Quot.sound (Or.inr rfl)
+      dsimp only
+      rw [←eq]
+      exact putdiff _ _ _ _ _ (start.property.2 v)⟩
+  left_inv y := by
+    apply Subtype.ext;funext v
+    change xor (xor (y.val v) (start.val v)) (start.val v)=y.val v
+    cases y.val v <;> cases start.val v <;> rfl
+  right_inv g := by
+    funext z
+    induction z using Quot.ind with | _ v =>
+      change xor (xor (g (Quot.mk _ v)) (start.val v)) (start.val v)=g (Quot.mk _ v)
+      cases g (Quot.mk _ v) <;> cases start.val v <;> rfl
+
+abbrev Masks (a b : V→V) := {m : V→Bool // Nonempty (Fiber a b m)}
+abbrev Sides (a b : V→V) := {x : V→Bool // Side a x} × {y : V→Bool // Side b y}
+
+def encode {a b : V→V} (c : Sides a b) : V→Bool := fun v => xor (c.1.val v) (c.2.val v)
+def original {a b : V→V} (c : Sides a b) : Fiber a b (encode c) :=
+  ⟨c.1.val,c.1.property,by
+    have eq : (fun v => xor (c.1.val v) (encode c v))=c.2.val := by
+      funext v;unfold encode;cases c.1.val v <;> cases c.2.val v <;> rfl
+    rw [eq];exact c.2.property⟩
+
+private theorem fiber_eq {a b : V→V} {m n : V→Bool} (e : m=n)
+    (x : Fiber a b m) (y : Fiber a b n) (v : x.val=y.val) : HEq x y := by
+  subst n;exact heq_of_eq (Subtype.ext v)
+
+def indexed (a b : V→V) : Sides a b ≃ (Σ m : Masks a b,Fiber a b m.val) where
+  toFun c := ⟨⟨encode c,⟨original c⟩⟩,original c⟩
+  invFun z := (⟨z.2.val,z.2.property.1⟩,⟨fun v => xor (z.2.val v) (z.1.val v),z.2.property.2⟩)
+  left_inv c := by
+    apply Prod.ext
+    · rfl
+    · apply Subtype.ext;funext v
+      change xor (c.1.val v) (xor (c.1.val v) (c.2.val v))=c.2.val v
+      cases c.1.val v <;> cases c.2.val v <;> rfl
+  right_inv z := by
+    rcases z with ⟨⟨m,hm⟩,⟨x,hx⟩⟩
+    apply Sigma.ext
+    · apply Subtype.ext;funext v
+      change xor (x v) (xor (x v) (m v))=m v
+      cases x v <;> cases m v <;> rfl
+    · apply fiber_eq (a:=a) (b:=b)
+      · funext v
+        change xor (x v) (xor (x v) (m v))=m v
+        cases x v <;> cases m v <;> rfl
+      · rfl
+
+theorem fiber_card {a b : V→V} {m : V→Bool} (w : Fiber a b m) :
+    Nat.card (Fiber a b m)=2^Fintype.card (Parts a b) := by
+  classical
+  rw [Nat.card_congr (torsor a b m w),Nat.card_eq_fintype_card,Fintype.card_fun,Fintype.card_bool]
+
+theorem masks_times_fibers (a b : V→V) :
+    Nat.card (Masks a b)*2^Fintype.card (Parts a b)=Nat.card (Sides a b) := by
+  classical
+  letI : Fintype (Masks a b) := Fintype.ofFinite _
+  letI (m : Masks a b) : Fintype (Fiber a b m.val) := Fintype.ofFinite _
+  rw [Nat.card_congr (indexed a b)]
+  simp only [Nat.card_eq_fintype_card,Fintype.card_sigma]
+  have exactCard (m : Masks a b) : Fintype.card (Fiber a b m.val)=2^Fintype.card (Parts a b) := by
+    rw [←Nat.card_eq_fintype_card];exact fiber_card m.property.some
+  simp [exactCard,Nat.card_eq_fintype_card,nsmul_eq_mul]
+end MatchingRectangleFloor.Mismatch
+namespace MatchingRectangleFloor.Mismatch
+open Finset PerfectColor
 variable {V : Type} [Fintype V] [DecidableEq V]
 
-theorem map_vertices (n : ℕ) (q : Fin n×Bool ↪ V) (p : Equiv.Perm V) (x : Cube n) :
-    act p (vertices n q x) = vertices n (q.trans p.toEmbedding) x := by
-  induction n with
-  | zero => simp [act,vertices]
-  | succ n ih =>
-    change (insert _ _).map _ = insert _ _
-    rw [Finset.map_insert]
-    congr 1
-    exact ih (tail q) x.2
+theorem split_half (S : Finset V) (a : V→V) (inv : ∀v,a (a v)=v)
+    (closed : ∀v∈S,a v∈S) (x : V→Bool) (hx : Side a x) :
+    2*(S.filter fun v => x v=true).card=S.card := by
+  classical
+  let P := S.filter (fun v => x v=true)
+  let N := S.filter (fun v => ¬x v=true)
+  let turn : ↥P ≃ ↥N := {
+    toFun := fun v => ⟨a v,by
+      obtain ⟨hv,tx⟩ := mem_filter.mp v.property
+      exact mem_filter.mpr ⟨closed v hv,by simp [hx v,tx]⟩⟩
+    invFun := fun v => ⟨a v,by
+      obtain ⟨hv,tx⟩ := mem_filter.mp v.property
+      exact mem_filter.mpr ⟨closed v hv,by simp [hx v,tx]⟩⟩
+    left_inv := fun v => Subtype.ext (inv v)
+    right_inv := fun v => Subtype.ext (inv v) }
+  have e : P.card=N.card := by simpa only [Fintype.card_coe] using Fintype.card_congr turn
+  have total : P.card+N.card=S.card := card_filter_add_card_filter_not _
+  change 2*P.card=_
+  omega
 
-noncomputable def cubeSum (t : ℕ) (q : Fin t×Bool ≃ V) (p : Equiv.Perm V) :=
-  ∑ x : Cube t,∑ y : Cube t,matrix (profile (2*t) t) (point t q.toEmbedding x).val
-    (point t (q.trans p.symm).toEmbedding y).val
+def field (S : Finset V) (x y : V→Bool) (p q : Bool) := (S.filter fun v => x v=p ∧ y v=q).card
 
-theorem row_even (u : ℕ) (x : Cube (2*u)) :
-    (∑ y : Cube (2*u),gram (2*(2*u)) (2*u) x y)=1/((2*u:ℕ)+1:ℚ) := by
-  let t := 2*u
-  change (∑ y : Cube t,gram (2*t) t x y)=_
-  dsimp only [gram]
-  rw [distances t x (fun i => profile (2*t) t (t-i))]
-  have term (i) (hz : i∈range (t+1)) :
-      (t.choose i:ℚ)*profile (2*t) t (t-i)=alpha (2*t) t * (-1:ℚ)^i := by
-    have it := mem_range.mp hz
-    have h := cancel_weight (2*t) t (t-i) (by omega) (by omega)
-    rw [show 2*t-t=t by omega,show t-(t-i)=i by omega] at h
-    have z : (t.choose i:ℚ)*(weight (2*t) t (t-i):ℚ)=(-1:ℚ)^i*(t.factorial:ℚ) := by exact_mod_cast h
-    rw [profile,show 2*t-t=t by omega]
-    field_simp [Nat.factorial_ne_zero]
-    <;> linear_combination (alpha (2*t) t)*z
-  rw [sum_congr rfl term,←mul_sum,sum_range_succ]
-  have e : (∑i∈range t,(-1:ℚ)^i)=0 := even_terms u
-  have p : (-1:ℚ)^t=1 := by dsimp only [t]; rw [pow_mul];norm_num
-  rw [e,p,zero_add,mul_one]
-  simp [alpha,show 2*t-t=t by omega,t]
+theorem equal_even (S : Finset V) (x y : V→Bool)
+    (eq : (S.filter fun v => x v=true).card=(S.filter fun v => y v=true).card) :
+    Even ((S.filter fun v => x v≠y v).card) := by
+  classical
+  have rows : field S x y true true+field S x y true false=(S.filter fun v => x v=true).card := by
+    have z := card_filter_add_card_filter_not (s:=S.filter fun v => x v=true) (fun v => y v=true)
+    simpa only [field,filter_filter,Bool.not_eq_true] using z
+  have cols : field S x y true true+field S x y false true=(S.filter fun v => y v=true).card := by
+    have z := card_filter_add_card_filter_not (s:=S.filter fun v => y v=true) (fun v => x v=true)
+    simpa only [field,filter_filter,Bool.not_eq_true,and_comm] using z
+  let D := S.filter fun v => x v≠y v
+  have l : (D.filter fun v => x v=true).card=field S x y true false := by
+    apply congrArg Finset.card
+    ext v
+    cases hx : x v <;> cases hy : y v <;> simp [field,D,hx,hy]
+  have r : (D.filter fun v => ¬x v=true).card=field S x y false true := by
+    apply congrArg Finset.card
+    ext v
+    cases hx : x v <;> cases hy : y v <;> simp [field,D,hx,hy]
+  have sum : (D.filter fun v => x v=true).card+(D.filter fun v => ¬x v=true).card=D.card := card_filter_add_card_filter_not _
+  rw [l,r] at sum
+  refine ⟨field S x y true false,?_⟩
+  change D.card=_
+  omega
 
-theorem cube_card' (t : ℕ) : Fintype.card (Cube t)=2^t := by
-  induction t with
-  | zero => simp [Cube]
-  | succ t ih => change Fintype.card (Bool × Cube t)=_;rw [Fintype.card_prod,ih];simp [pow_succ,Nat.mul_comm]
+open scoped Classical in
+theorem every_component_even (a b : V→V) (aa : ∀v,a (a v)=v) (bb : ∀v,b (b v)=v)
+    (m : V→Bool) (w : Fiber a b m) (C : Parts a b) :
+    Even ((Finset.univ.filter fun v => (Quot.mk (incident a b) v=C) ∧ m v=true).card) := by
+  classical
+  let S := Finset.univ.filter (fun v : V => Quot.mk (incident a b) v=C)
+  let y := fun v => xor (w.val v) (m v)
+  have stableA : ∀v∈S,a v∈S := by
+    intro v hv
+    have e : (Quot.mk _ v : Parts a b)=Quot.mk _ (a v) := Quot.sound (Or.inl rfl)
+    simpa only [S,mem_filter,mem_univ,true_and,←e] using hv
+  have stableB : ∀v∈S,b v∈S := by
+    intro v hv
+    have e : (Quot.mk _ v : Parts a b)=Quot.mk _ (b v) := Quot.sound (Or.inr rfl)
+    simpa only [S,mem_filter,mem_univ,true_and,←e] using hv
+  have ax := split_half S a aa stableA w.val w.property.1
+  have bys := split_half S b bb stableB y w.property.2
+  have ev := equal_even S w.val y (by omega)
+  have e : (S.filter fun v => w.val v≠y v)=Finset.univ.filter (fun v => (Quot.mk (incident a b) v=C) ∧ m v=true) := by
+    ext v
+    cases x : w.val v <;> cases z : m v <;> simp [y,S,x,z]
+  rwa [e] at ev
+end MatchingRectangleFloor.Mismatch
+namespace MatchingRectangleFloor.BlockMasks
+open Finset
+variable {V C : Type} [Fintype V] [Fintype C] [DecidableEq V] [DecidableEq C]
+abbrev Rest (q : V→C) (r : C→V) := {v : V // v≠r (q v)}
+def observed (q : V→C) (m : V→Bool) (c : C) := univ.filter (fun v => q v=c ∧ m v=true)
+def Balanced (q : V→C) (m : V→Bool) := ∀c,Even (observed q m c).card
+def put (q : V→C) (r : C→V) (x : Rest q r→Bool) (y : C→Bool) (v : V) :=
+  if h : v=r (q v) then y (q v) else x ⟨v,h⟩
+def keep (q : V→C) (r : C→V) (m : V→Bool) : Rest q r→Bool := fun v => m v
 
-theorem physical_square (t : ℕ) (q : Fin t×Bool ≃ V) (a : ℚ)
-    (row : ∀ x : Cube t,(∑y : Cube t,gram (2*t) t x y)=a) :
-    dimension (2*t) t*(∑p : Equiv.Perm V,(cubeSum t q p)^2)=
-      (Fintype.card (Equiv.Perm V):ℚ)*(((2:ℚ)^t*a)^2) := by
-  let k := 2*t
-  let N : ℚ := Fintype.card (Equiv.Perm V)
-  let S := fun x => point t q.toEmbedding x
-  let place := fun x : Cube t × Cube t => (S x.1,S x.2)
-  let g := fun p x => pairScore k t p (place x)
-  let P := gram k t
-  let H := fun x y : Cube t × Cube t => P x.1 y.1*P x.2 y.2
-  have cells (p : Equiv.Perm V) (x y : Cube t) :
-      g p (x,y)=matrix (profile k t) (S x).val (point t (q.trans p.symm).toEmbedding y).val := by
-    unfold g pairScore matrix
-    apply congrArg (profile k t)
-    have e := overlap p.symm (act p (S x).val) (S y).val
-    have cancel : act p.symm (act p (S x).val)=(S x).val := by rw [←act_trans];simp [act]
-    rw [cancel,map_vertices t q.toEmbedding p.symm y] at e
-    exact e.symm
-  have score (p : Equiv.Perm V) : cubeSum t q p=∑x : Cube t × Cube t,g p x := by
-    simp only [cubeSum,Fintype.sum_prod_type,cells,S,k]
-  have hk : Fintype.card V=k := by simpa [k,Nat.mul_comm] using (Fintype.card_congr q).symm
-  have cov (x y) : dimension k t*(∑p : Equiv.Perm V,g p x*g p y)=N*H x y := by
-    have eq := kernel_cov hk (le_refl _) (place x) (place y)
-    simpa only [place,S,entry,H,P,N,g,k] using eq
-  have moments : dimension k t*(∑p : Equiv.Perm V,(∑x : Cube t × Cube t,g p x)^2)=
-      N*(∑x : Cube t × Cube t,∑y : Cube t × Cube t,H x y) := by
-    simp only [pow_two,sum_mul,mul_sum]
-    rw [sum_comm]
-    apply sum_congr rfl
-    intro x _
-    rw [sum_comm]
-    apply sum_congr rfl
-    intro y _
-    have rev (i : Equiv.Perm V) : g i x*g i y=g i y*g i x := mul_comm _ _
-    simpa only [mul_sum,rev] using cov x y
-  have each (x : Cube t × Cube t) : (∑y : Cube t × Cube t,H x y)=a*a := by
-    simp only [Fintype.sum_prod_type,H,P,k,←mul_sum,row,←sum_mul]
-  rw [show (∑p : Equiv.Perm V,(cubeSum t q p)^2)=∑p : Equiv.Perm V,(∑x : Cube t × Cube t,g p x)^2 by simp only [score],moments]
-  simp only [each,sum_const,card_univ,Fintype.card_prod,cube_card',nsmul_eq_mul,Nat.cast_mul,Nat.cast_pow,Nat.cast_ofNat]
-  dsimp only [N]
+theorem restore (q : V→C) (r : C→V) (m : V→Bool) : put q r (keep q r m) (fun c=>m (r c))=m := by
+  funext v
+  by_cases e : v=r (q v)
+  · simp only [put,dif_pos e];exact congrArg m e.symm
+  · simp [put,e,keep]
+
+theorem keep_put (q : V→C) (r : C→V) (x : Rest q r→Bool) (y : C→Bool) : keep q r (put q r x y)=x := by
+  funext v
+  simp [keep,put,v.property]
+
+theorem rep_put (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c)
+    (x : Rest q r→Bool) (y : C→Bool) (c : C) : put q r x y (r c)=y c := by
+  have atRep : r c=r (q (r c)) := congrArg r (sec c).symm
+  unfold put
+  split
+  · rw [sec]
+  · contradiction
+
+def fullEquiv (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c) :
+    ((Rest q r→Bool) × (C→Bool)) ≃ (V→Bool) where
+  toFun z := put q r z.1 z.2
+  invFun m := (keep q r m,fun c=>m (r c))
+  left_inv z := Prod.ext (keep_put _ _ _ _) (funext (rep_put q r sec _ _))
+  right_inv m := restore q r m
+
+theorem block_count (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c)
+    (x : Rest q r→Bool) (y : C→Bool) (c : C) :
+    (observed q (put q r x y) c).card =
+    (observed q (put q r x (fun _=>false)) c).card+(if y c then 1 else 0) := by
+  let base := observed q (put q r x (fun _=>false)) c
+  have missing : r c∉base := by simp [base,observed,rep_put q r sec]
+  have e : observed q (put q r x y) c=if y c then insert (r c) base else base := by
+    ext v
+    by_cases cl : q v=c
+    · by_cases rep : v=r c
+      · subst v;cases b : y c <;> simp [base,observed,sec,rep_put q r sec,b]
+      · have far : v≠r (q v) := by simpa only [cl] using rep
+        cases b : y c <;> simp [base,observed,cl,put,far,rep,b]
+    · have far : v≠r c := fun e => cl ((congrArg q e).trans (sec c))
+      cases b : y c <;> simp [base,observed,cl,far,b]
+  rw [e]
+  cases b : y c <;> simp [b,missing,base]
+
+def correct (q : V→C) (r : C→V) (x : Rest q r→Bool) (c : C) :=
+  decide ((observed q (put q r x (fun _=>false)) c).card % 2 = 1)
+
+theorem balanced_iff (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c)
+    (x : Rest q r→Bool) (y : C→Bool) : Balanced q (put q r x y) ↔ y=correct q r x := by
+  constructor
+  · intro h
+    funext c
+    have e := h c
+    rw [block_count q r sec,Nat.even_iff] at e
+    unfold correct
+    cases b : y c <;> simp [b] at e ⊢ <;> omega
+  · rintro rfl c
+    rw [block_count q r sec,Nat.even_iff]
+    unfold correct
+    split_ifs <;> simp_all <;> omega
+
+def evenEquiv (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c) :
+    (Rest q r→Bool) ≃ {m : V→Bool // Balanced q m} where
+  toFun x := ⟨put q r x (correct q r x),(balanced_iff q r sec _ _).mpr rfl⟩
+  invFun m := keep q r m.val
+  left_inv x := keep_put _ _ _ _
+  right_inv m := by
+    apply Subtype.ext
+    have b : Balanced q (put q r (keep q r m.val) (fun c=>m.val (r c))) := by
+      rw [restore];exact m.property
+    have y := (balanced_iff q r sec _ _).mp b
+    change put q r (keep q r m.val) (correct q r (keep q r m.val))=m.val
+    rw [←y,restore]
+
+theorem exact_card (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c) :
+    Nat.card {m : V→Bool // Balanced q m}*2^(Fintype.card C)=2^(Fintype.card V) := by
+  classical
+  have c := Nat.card_congr (fullEquiv q r sec)
+  rw [Nat.card_prod,Nat.card_eq_fintype_card (α:=C→Bool),Nat.card_eq_fintype_card (α:=V→Bool)] at c
+  rw [←Nat.card_congr (evenEquiv q r sec)]
+  simpa only [Fintype.card_fun,Fintype.card_bool] using c
+end MatchingRectangleFloor.BlockMasks
+namespace MatchingRectangleFloor.Mismatch
+open PerfectColor BlockMasks Finset
+variable {V I : Type} [Fintype I] [Fintype V] [DecidableEq V]
+def flipOf (e : I×Bool ≃ V) (v : V) : V := e ((e.symm v).1,!(e.symm v).2)
+theorem flipOf_twice (e : I×Bool ≃ V) (v : V) : flipOf e (flipOf e v)=v := by simp [flipOf]
+
+def sideBits (e : I×Bool ≃ V) : {x : V→Bool // Side (flipOf e) x} ≃ (I→Bool) where
+  toFun x i := x.val (e (i,false))
+  invFun f := ⟨fun v => xor (e.symm v).2 (f (e.symm v).1),by
+    intro v
+    simp only [flipOf,Equiv.symm_apply_apply]
+    cases (e.symm v).2 <;> cases f (e.symm v).1 <;> rfl⟩
+  left_inv x := by
+    apply Subtype.ext
+    funext v
+    obtain ⟨⟨i,b⟩,rfl⟩ := e.surjective v
+    change xor (e.symm (e (i,b))).2 (x.val (e ((e.symm (e (i,b))).1,false)))=x.val (e (i,b))
+    rw [Equiv.symm_apply_apply]
+    cases b
+    · simp
+    · have h := x.property (e (i,false))
+      simpa [flipOf] using h.symm
+  right_inv f := by funext i;simp
+
+theorem physical_side_count (q r : I×Bool ≃ V) :
+    Nat.card (Sides (flipOf q) (flipOf r))=2^Fintype.card V := by
+  classical
+  have z := Nat.card_congr ((sideBits q).prodCongr (sideBits r))
+  change Nat.card (Sides (flipOf q) (flipOf r))=Nat.card ((I→Bool)×(I→Bool)) at z
+  rw [z,←Fintype.card_congr q,Fintype.card_prod,Nat.card_prod]
+  simp only [Nat.card_eq_fintype_card,Fintype.card_fun,Fintype.card_bool,Nat.mul_two,pow_add]
+
+open scoped Classical in
+theorem exact_masks (a b : V→V) (aa : ∀v,a (a v)=v) (bb : ∀v,b (b v)=v)
+    (card : Nat.card (Sides a b)=2^Fintype.card V) (m : V→Bool) :
+    Nonempty (Fiber a b m) ↔ ∀C : Parts a b,Even (univ.filter fun v => Quot.mk (incident a b) v=C ∧ m v=true).card := by
+  classical
+  let q : V→Parts a b := Quot.mk _
+  let Z := {z : V→Bool // Balanced q z}
+  have sur : Function.Surjective q := fun C => Quot.inductionOn C (fun v => ⟨v,rfl⟩)
+  let r := fun C => (sur C).choose
+  have sec : ∀C,q (r C)=C := fun C => (sur C).choose_spec
+  letI : Fintype (Masks a b) := Fintype.ofFinite _
+  letI : Fintype Z := Fintype.ofFinite _
+  have right := BlockMasks.exact_card q r sec
+  have left := (masks_times_fibers a b).trans card
+  have cards : Fintype.card (Masks a b)=Fintype.card Z := by
+    rw [←Nat.card_eq_fintype_card,←Nat.card_eq_fintype_card]
+    exact Nat.eq_of_mul_eq_mul_right (show 0<2^Fintype.card (Parts a b) by positivity) (left.trans right.symm)
+  let inc : Masks a b→Z := fun z => ⟨z.val,every_component_even a b aa bb z.val z.property.some⟩
+  have inj : Function.Injective inc := fun i j e => Subtype.ext (congrArg (fun z : Z => z.val) e)
+  have bi : Function.Bijective inc := by
+    rw [Fintype.bijective_iff_injective_and_card];exact ⟨inj,cards⟩
+  constructor
+  · intro h;exact every_component_even a b aa bb m h.some
+  · intro h
+    obtain ⟨z,hz⟩ := bi.2 ⟨m,h⟩
+    have e : z.val=m := congrArg Subtype.val hz
+    rw [←e];exact z.property
+
+end MatchingRectangleFloor.Mismatch
+
+namespace MatchingRectangleFloor.Mismatch
+open PerfectColor Finset
+open scoped Classical
+variable {V I : Type} [Fintype I] [Fintype V] [DecidableEq V]
+theorem physical_mask_iff (q r : I×Bool ≃ V) (m : V→Bool) :
+    Nonempty (Fiber (flipOf q) (flipOf r) m) ↔
+      ∀ C : Parts (flipOf q) (flipOf r),Even (univ.filter fun v =>
+        Quot.mk (incident (flipOf q) (flipOf r)) v=C ∧ m v=true).card :=
+  exact_masks _ _ (flipOf_twice q) (flipOf_twice r) (physical_side_count q r) m
+end MatchingRectangleFloor.Mismatch
+namespace MatchingRectangleFloor.Mismatch
+open Finset PerfectColor BlockMasks
+open scoped Classical
+variable {V I : Type} [Fintype V] [Fintype I] [DecidableEq V]
+
+theorem sum_fibers (a b : V→V) (F : (V→Bool)→ℚ) :
+    (∑ z : Sides a b,F (encode z)) =
+    (2:ℚ)^Fintype.card (Parts a b) * ∑ m : Masks a b,F m.val := by
+  classical
+  letI (m : Masks a b) : Fintype (Fiber a b m.val) := Fintype.ofFinite _
+  have grow : (∑ z : Sides a b,F (encode z))=∑ s : Σm : Masks a b,Fiber a b m.val,F s.1.val :=
+    Fintype.sum_equiv (indexed a b) _ _ (fun _ => rfl)
+  rw [grow,Fintype.sum_sigma' (fun (m : Masks a b) (_ : Fiber a b m.val) => F m.val),mul_sum]
+  apply sum_congr rfl
+  intro m _
+  have cap := fiber_card m.property.some
+  rw [Nat.card_eq_fintype_card] at cap
+  simp [cap,nsmul_eq_mul]
+
+theorem physical_filter (q r : I×Bool ≃ V) (F : (V→Bool)→ℚ) :
+    (∑ z : Sides (flipOf q) (flipOf r),F (encode z)) =
+      (2:ℚ)^Fintype.card (Parts (flipOf q) (flipOf r)) *
+      ∑ m : V→Bool,if Balanced (Quot.mk (incident (flipOf q) (flipOf r))) m then F m else 0 := by
+  classical
+  rw [sum_fibers]
+  congr 1
+  let T := univ.filter (fun m : V→Bool => Nonempty (Fiber (flipOf q) (flipOf r) m))
+  have z : (∑ m : Masks (flipOf q) (flipOf r),F m.val)=∑ m∈T,F m := by
+    let e : Masks (flipOf q) (flipOf r) ≃ ↥T := {
+      toFun := fun m => ⟨m.val,mem_filter.mpr ⟨mem_univ _,m.property⟩⟩
+      invFun := fun m => ⟨m.val,(mem_filter.mp m.property).2⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+    rw [←sum_attach T]
+    exact Fintype.sum_equiv e _ _ (fun _ => rfl)
+  rw [z]
+  simp only [T,sum_filter]
+  apply sum_congr rfl
+  intro m _
+  have equiv : Nonempty (Fiber (flipOf q) (flipOf r) m) ↔ Balanced (Quot.mk (incident (flipOf q) (flipOf r))) m :=
+    physical_mask_iff q r m
+  by_cases h : Balanced (Quot.mk (incident (flipOf q) (flipOf r))) m
+  · simp only [if_pos h,if_pos (equiv.mpr h)]
+  · simp only [if_neg h,if_neg (mt equiv.mp h)]
+
+variable {C : Type} [Fintype C] [DecidableEq C]
+theorem expand {R : Type} [CommSemiring R] (S : Finset C) (f : C→R) :
+    (∑ D∈S.powerset,∏ c∈D,f c)=∏ c∈S,(1+f c) := by
+  classical
+  symm
+  first
+  | simpa [add_comm] using (Finset.prod_add f (fun _ => (1:R)) S)
+  | simpa [add_comm] using (Finset.prod_add (s:=S) f (fun _ => (1:R)))
+  | simpa [add_comm] using (Finset.prod_add (s:=S) (f:=f) (g:=fun _ => (1:R)))
+
+def character (q : V→C) (D : Finset C) (m : V→Bool) : ℚ :=
+  ∏ c∈D,(-1:ℚ)^(observed q m c).card
+
+theorem complete_character (q : V→C) (m : V→Bool) :
+    (∑ D : Finset C,character q D m)=if Balanced q m then (2:ℚ)^(Fintype.card C) else 0 := by
+  classical
+  have expand' := expand (univ : Finset C) (fun c => (-1:ℚ)^(observed q m c).card)
+  simp only [powerset_univ] at expand'
+  unfold character
+  rw [expand']
+  by_cases h : Balanced q m
+  · rw [if_pos h]
+    have one (c : C) : (-1:ℚ)^(observed q m c).card=1 := by
+      obtain ⟨z,hz⟩ := h c
+      rw [hz,←Nat.two_mul,pow_mul];norm_num
+    simp [one] <;> norm_num
+  · rw [if_neg h]
+    obtain ⟨c,hc⟩ := Classical.not_forall.mp h
+    apply prod_eq_zero (mem_univ c)
+    have rem : (observed q m c).card = 2*((observed q m c).card/2)+1 := by
+      rw [Nat.even_iff] at hc;omega
+    nth_rw 1 [rem]
+    rw [pow_succ,pow_mul];norm_num
+
+/-- Unrestricted signed-mask transform of the physical sum over the two independent
+transversal choices. D ranges over unions of entire matching components. -/
+theorem walsh_physical (q r : I×Bool ≃ V) (F : (V→Bool)→ℚ) :
+    (∑ z : Sides (flipOf q) (flipOf r),F (encode z)) =
+    ∑ D : Finset (Parts (flipOf q) (flipOf r)),∑ m : V→Bool,
+      character (Quot.mk (incident (flipOf q) (flipOf r))) D m * F m := by
+  classical
+  let tag := Quot.mk (incident (flipOf q) (flipOf r))
+  rw [physical_filter,mul_sum,sum_comm]
+  apply sum_congr rfl
+  intro m _
+  rw [←sum_mul,complete_character]
+  split_ifs <;> simp
+end MatchingRectangleFloor.Mismatch
+
+namespace MatchingRectangleFloor.EvenRadial
+open Finset
+
+theorem across (t r : ℕ) (h : r<t) : (r+1)*t.choose (r+1)=(t-r)*t.choose r := by
+  have h0 := Nat.choose_mul_factorial_mul_factorial (show r≤t by omega)
+  have h1 := Nat.choose_mul_factorial_mul_factorial (show r+1≤t by omega)
+  have dx : t-r=(t-(r+1))+1 := by omega
+  apply Nat.eq_of_mul_eq_mul_right (show 0<r.factorial*(t-(r+1)).factorial by positivity)
+  calc
+    _ = t.factorial := by rw [Nat.factorial_succ] at h1; simpa only [mul_comm,mul_assoc,mul_left_comm] using h1
+    _ = _ := by rw [←h0,dx,Nat.factorial_succ];ring
+
+theorem double_step (t r : ℕ) (h : r<t) :
+    (2*r+1)*(2*t).choose (2*(r+1))*t.choose r =
+      (2*t-2*r-1)*(2*t).choose (2*r)*t.choose (r+1) := by
+  have a := across (2*t) (2*r) (by omega)
+  have b := across (2*t) (2*r+1) (by omega)
+  have c := across t r h
+  rw [show 2*r+1+1=2*(r+1) by omega,show 2*t-(2*r+1)=2*t-2*r-1 by omega] at b
+  rw [show 2*t-2*r=2*(t-r) by omega] at a
+  apply Nat.eq_of_mul_eq_mul_right (show 0<2*(r+1) by omega)
+  calc
+    _ = (2*r+1)*((2*(r+1))*(2*t).choose (2*(r+1)))*t.choose r := by ring
+    _ = (2*t-2*r-1)*((2*r+1)*(2*t).choose (2*r+1))*t.choose r := by rw [b];ring
+    _ = (2*t-2*r-1)*(2*t).choose (2*r)*2*((t-r)*t.choose r) := by rw [a];ring
+    _ = _ := by rw [←c];ring
+
+def term (t r : ℕ) : ℚ := (-1)^r*((2*t).choose (2*r):ℚ)/(t.choose r:ℚ)
+
+theorem consecutive (t r : ℕ) (h : r<t) :
+    (2*(r:ℚ)+1)*term t (r+1) = -(2*(t:ℚ)-2*r-1)*term t r := by
+  have hr : 0<t.choose r := Nat.choose_pos (by omega)
+  have hs : 0<t.choose (r+1) := Nat.choose_pos (by omega)
+  have e : (2*(r:ℚ)+1)*((2*t).choose (2*(r+1)):ℚ)*(t.choose r:ℚ)=
+      ((2*t-2*r-1:ℕ):ℚ)*((2*t).choose (2*r):ℚ)*(t.choose (r+1):ℚ) := by exact_mod_cast double_step t r h
+  rw [Nat.cast_sub (by omega : 1≤2*t-2*r),Nat.cast_sub (by omega : 2*r≤2*t)] at e
+  push_cast at e
+  unfold term
+  rw [pow_succ]
+  field_simp [ne_of_gt (show (0:ℚ)<t.choose r by exact_mod_cast hr),ne_of_gt (show (0:ℚ)<t.choose (r+1) by exact_mod_cast hs)]
+  linear_combination -e
+
+theorem boundary (t : ℕ) :
+    2*(1-(t:ℚ))*(∑ r∈range (t+1),term t r)=1+(-1:ℚ)^t := by
+  have tel (n : ℕ) (hn : n≤t) :
+      2*(1-(t:ℚ))*(∑ r∈range n,term t r)=(2*(n:ℚ)-1)*term t n+term t 0 := by
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      have adj := consecutive t n (by omega)
+      rw [sum_range_succ,mul_add,ih (by omega)]
+      push_cast
+      linear_combination -adj
+  have zero : term t 0=1 := by simp [term]
+  have last : term t t=(-1:ℚ)^t := by simp [term]
+  rw [sum_range_succ,mul_add,tel t le_rfl,zero,last];ring
+
+/-- The all-positive Krawtchouk column after eliminating paired signs.
+For even t its denominator is 1−t², including t=0. -/
+theorem even_endpoint (u : ℕ) :
+    (1-(2*(u:ℚ))^2)*((∑ r∈range (2*u+1),term (2*u) r)/(2*u+1))=1 := by
+  have e := boundary (2*u)
+  rw [pow_mul] at e
+  norm_num at e
+  have p : (2*(u:ℚ)+1)≠0 := by positivity
+  field_simp [p]
+  linear_combination ((2*(u:ℚ)+1)/2)*e
+
+theorem odd_endpoint (u : ℕ) :
+    (∑ r∈range (2*u+2),term (2*u+1) r)=0 := by
+  by_cases z : u=0
+  · subst u;norm_num [term,sum_range_succ,Nat.choose]
+  · have e := boundary (2*u+1)
+    rw [pow_succ,pow_mul] at e
+    norm_num at e
+    exact e.resolve_left z
+end MatchingRectangleFloor.EvenRadial
+namespace MatchingRectangleFloor.EvenRadial
+open Finset Polynomial
+abbrev Poly := Polynomial ℚ
+def kernel (t r : ℕ) : ℚ := (-1)^r/((t+1:ℚ)*(t.choose r:ℚ))
+noncomputable def integral (t : ℕ) (P : Poly) := ∑ r∈range (t+1),kernel t r*P.coeff (2*r)
+
+theorem up (t r : ℕ) (h : r≤t) : (r+1)*(t+1).choose (r+1)=(t+1)*t.choose r ∧
+    (t+1-r)*(t+1).choose r=(t+1)*t.choose r := by
+  have c : (r+1)*t.choose (r+1)=(t-r)*t.choose r := by
+    by_cases e : r=t
+    · subst r;simp
+    · exact across t r (by omega)
+  have step := across (t+1) r (by omega)
+  have first : (r+1)*(t+1).choose (r+1)=(t+1)*t.choose r := by
+    rw [Nat.choose_succ_succ]
+    nlinarith only [c,congrArg (fun j : ℕ => j*t.choose r) (show t-r+r=t by omega)]
+  exact ⟨first,step.symm.trans first⟩
+
+theorem kernel_contract (t r : ℕ) (h : r≤t) :
+    kernel (t+1) r-kernel (t+1) (r+1)=kernel t r := by
+  obtain ⟨l,k⟩ := up t r h
+  have root : (t:ℚ)+1>0 := by positivity
+  have n : (t.choose r:ℚ)>0 := by exact_mod_cast Nat.choose_pos h
+  have v : ((t+1).choose r:ℚ)>0 := by exact_mod_cast Nat.choose_pos (show r≤t+1 by omega)
+  have w : ((t+1).choose (r+1):ℚ)>0 := by exact_mod_cast Nat.choose_pos (show r+1≤t+1 by omega)
+  have lR : ((r:ℚ)+1)*((t+1).choose (r+1):ℚ)=((t:ℚ)+1)*(t.choose r:ℚ) := by exact_mod_cast l
+  have kR : (((t+1-r:ℕ):ℚ))*((t+1).choose r:ℚ)=((t:ℚ)+1)*(t.choose r:ℚ) := by exact_mod_cast k
+  rw [Nat.cast_sub (by omega : r≤t+1)] at kR
+  push_cast at kR
+  have iv : (1:ℚ)/((t+1).choose r:ℚ)=(t+1-r:ℚ)/(((t:ℚ)+1)*(t.choose r:ℚ)) :=
+    (div_eq_div_iff (ne_of_gt v) (ne_of_gt (mul_pos root n))).mpr (by linarith only [kR])
+  have iw : (1:ℚ)/((t+1).choose (r+1):ℚ)=(r+1:ℚ)/(((t:ℚ)+1)*(t.choose r:ℚ)) :=
+    (div_eq_div_iff (ne_of_gt w) (ne_of_gt (mul_pos root n))).mpr (by linarith only [lR])
+  simp only [one_div] at iv iw
+  unfold kernel
+  rw [pow_succ]
+  push_cast
+  simp only [div_eq_mul_inv,mul_inv_rev,iv,iw]
+  field_simp
   ring
 
-theorem even_exact (u : ℕ) (q : Fin (2*u)×Bool ≃ V) :
-    dimension (2*(2*u)) (2*u)*(∑p : Equiv.Perm V,(cubeSum (2*u) q p)^2)=
-      (Fintype.card (Equiv.Perm V):ℚ)*(((2:ℚ)^(2*u)/((2*u:ℕ)+1:ℚ))^2) := by
-  simpa only [one_div,div_eq_mul_inv] using physical_square (2*u) q _ (row_even u)
+theorem contraction (t : ℕ) (P : Poly) (top : P.coeff (2*(t+1))=0) :
+    integral (t+1) ((1-X^2)*P)=integral t P := by
+  let lost := fun r : ℕ => if r=0 then (0:ℚ) else P.coeff (2*(r-1))
+  have c (r : ℕ) : ((1-X^2)*P).coeff (2*r)=P.coeff (2*r)-lost r := by
+    cases r with
+    | zero => simp [lost,sub_mul]
+    | succ r =>
+      simp only [sub_mul,one_mul,coeff_sub]
+      change _=P.coeff (2*(r+1))-(if r+1=0 then 0 else P.coeff (2*(r+1-1)))
+      rw [show 2*(r+1)=2*r+2 by ring,coeff_X_pow_mul]
+      simp
+  have l : (∑ r∈range (t+1+1),kernel (t+1) r*lost r)=∑ r∈range (t+1),kernel (t+1) (r+1)*P.coeff (2*r) := by
+    rw [sum_range_succ'];simp [lost]
+  have hi : (∑ r∈range (t+1+1),kernel (t+1) r*P.coeff (2*r))=∑ r∈range (t+1),kernel (t+1) r*P.coeff (2*r) := by
+    rw [sum_range_succ,top,mul_zero,add_zero]
+  unfold integral
+  simp only [c,mul_sub,sum_sub_distrib]
+  rw [l,hi,←sum_sub_distrib]
+  apply sum_congr rfl
+  intro r hr
+  rw [←sub_mul,kernel_contract t r (by have := mem_range.mp hr;omega)]
 
-theorem odd_exact (u : ℕ) (q : Fin (2*u+1)×Bool ≃ V) :
-    (∑p : Equiv.Perm V,(cubeSum (2*u+1) q p)^2)=0 := by
-  have h := physical_square (2*u+1) q 0 (middle_zero (2*u+1) ⟨u,rfl⟩)
-  have d := dimension_pos (le_refl (2*(2*u+1)))
-  simp only [mul_zero,zero_pow (by decide : 2≠0)] at h
-  exact (mul_eq_zero.mp h).resolve_left d.ne'
-end MatchingRectangleFloor.RawCovariance
+noncomputable def signs (a d : ℕ) (s : ℚ) : Poly := (1-X^2)^a*(1+C s*X)^(2*d)
+theorem removal (a d : ℕ) (s : ℚ) : integral (a+d) (signs a d s)=integral d (signs 0 d s) := by
+  induction a with
+  | zero => simp
+  | succ a ih =>
+    have degree : (signs a d s).natDegree ≤ 2*(a+d) := by
+      unfold signs
+      have first : ((1:Poly)-X^2).natDegree≤2 := by compute_degree
+      have last : ((1:Poly)+C s*X).natDegree≤1 := by compute_degree
+      have one := natDegree_pow_le (p:=(1:Poly)-X^2) (n:=a)
+      have two := natDegree_pow_le (p:=(1:Poly)+C s*X) (n:=2*d)
+      apply (natDegree_mul_le ..).trans
+      nlinarith only [one,two,Nat.mul_le_mul_left a first,Nat.mul_le_mul_left (2*d) last]
+    have top := coeff_eq_zero_of_natDegree_lt (p:=signs a d s) (n:=2*((a+d)+1)) (by omega)
+    have factorStep : signs (a+1) d s=(1-X^2)*signs a d s := by unfold signs;rw [pow_succ];ring
+    rw [show a+1+d=(a+d)+1 by omega,factorStep,contraction _ _ top,ih]
+
+theorem linear_expand (n : ℕ) (s : ℚ) :
+    ((1:Poly)+C s*X)^n=∑ i∈range (n+1),C (s^i*(n.choose i:ℚ))*X^i := by
+  rw [add_comm,add_pow]
+  apply sum_congr rfl
+  intro i _
+  simp [mul_pow,Polynomial.C_pow];ring
+
+theorem linear_coeff (n k : ℕ) (s : ℚ) :
+    (((1:Poly)+C s*X)^n).coeff k=s^k*(n.choose k:ℚ) := by
+  rw [linear_expand]
+  have sums {J : Type} (T : Finset J) (f : J→Poly) : (∑ i∈T,f i).coeff k=∑ i∈T,(f i).coeff k := by
+    classical
+    induction T using Finset.induction_on with | empty => simp | insert i T hi ih => simp [hi,ih]
+  simp only [sums,coeff_C_mul_X_pow]
+  by_cases h : k≤n
+  · simp [h,mem_range,show k<n+1 by omega,eq_comm]
+  · simp [mem_range,show ¬k<n+1 by omega,Nat.choose_eq_zero_of_lt (by omega : n<k),eq_comm]
+
+theorem oriented_end (d : ℕ) {s : ℚ} (sgn : s^2=1) :
+    integral d (signs 0 d s)=(∑ r∈range (d+1),term d r)/(d+1) := by
+  unfold integral
+  rw [sum_div]
+  apply sum_congr rfl
+  intro r _
+  rw [show signs 0 d s=((1:Poly)+C s*X)^(2*d) by simp [signs],linear_coeff,pow_mul,sgn,one_pow,one_mul]
+  simp only [kernel,term,div_eq_mul_inv,mul_inv_rev];ring
+
+theorem even_transform (a u : ℕ) {s : ℚ} (sgn : s^2=1) :
+    (1-(2*(u:ℚ))^2)*integral (a+2*u) (signs a (2*u) s)=1 := by
+  rw [removal,oriented_end _ sgn];push_cast;exact even_endpoint u
+
+theorem odd_transform (a u : ℕ) {s : ℚ} (sgn : s^2=1) :
+    integral (a+(2*u+1)) (signs a (2*u+1) s)=0 := by
+  rw [removal,oriented_end _ sgn,odd_endpoint];simp
+end MatchingRectangleFloor.EvenRadial
+
+namespace MatchingRectangleFloor.EvenRadial
+open Polynomial
+theorem positive_majority (a d : ℕ) :
+    ((1:Poly)-X)^a*(1+X)^(a+2*d)=signs a d 1 := by
+  unfold signs
+  rw [pow_add,←mul_assoc,←mul_pow]
+  simp only [map_one,one_mul]
+  rw [show ((1:Poly)-X)*(1+X)=1-X^2 by ring]
+theorem negative_majority (a d : ℕ) :
+    ((1:Poly)-X)^(a+2*d)*(1+X)^a=signs a d (-1) := by
+  unfold signs
+  rw [pow_add]
+  rw [mul_right_comm,←mul_pow]
+  simp only [map_neg,map_one,neg_one_mul]
+  rw [show ((1:Poly)-X)*(1+X)=1-X^2 by ring,sub_eq_add_neg (1:Poly) X]
+
+/-- The exact even Walsh coefficient depends only on the difference between the
+numbers of opposite signs. -/
+theorem full_even (t w u : ℕ) (hw : w≤2*t) (hd : t-w+(w-t)=2*u) :
+    (1-(2*(u:ℚ))^2)*integral t (((1:Poly)-X)^w*(1+X)^(2*t-w))=1 := by
+  by_cases lo : w≤t
+  · have e : 2*t-w=w+2*(2*u) := by omega
+    rw [e,positive_majority,show t=w+2*u by omega]
+    exact even_transform w u (by norm_num : (1:ℚ)^2=1)
+  · let a := 2*t-w
+    have e : w=a+2*(2*u) := by dsimp [a];omega
+    change _*integral t (((1:Poly)-X)^w*(1+X)^a)=_
+    conv_lhs => arg 2;arg 2;lhs;rw [e]
+    rw [negative_majority,show t=a+2*u by dsimp [a];omega]
+    exact even_transform a u (by norm_num : (-1:ℚ)^2=1)
+
+theorem full_odd (t w u : ℕ) (hw : w≤2*t) (hd : t-w+(w-t)=2*u+1) :
+    integral t (((1:Poly)-X)^w*(1+X)^(2*t-w))=0 := by
+  by_cases lo : w≤t
+  · have e : 2*t-w=w+2*(2*u+1) := by omega
+    rw [e,positive_majority,show t=w+(2*u+1) by omega]
+    exact odd_transform w u (by norm_num : (1:ℚ)^2=1)
+  · let a := 2*t-w
+    have e : w=a+2*(2*u+1) := by dsimp [a];omega
+    change integral t (((1:Poly)-X)^w*(1+X)^a)=_
+    conv_lhs => arg 2;lhs;rw [e]
+    rw [negative_majority,show t=a+(2*u+1) by dsimp [a];omega]
+    exact odd_transform a u (by norm_num : (-1:ℚ)^2=1)
+end MatchingRectangleFloor.EvenRadial
+namespace MatchingRectangleFloor.Mismatch
+open Finset PerfectColor BlockMasks EvenRadial Polynomial
+open scoped Classical
+variable {V K : Type} [Fintype V] [Fintype K] [DecidableEq V] [DecidableEq K]
+
+def support (m : V→Bool) := univ.filter (fun v => m v=true)
+def maskEquiv : (V→Bool) ≃ Finset V where
+  toFun := support
+  invFun S := fun v => decide (v∈S)
+  left_inv m := by funext v;simp [support]
+  right_inv S := by ext v;simp [support]
+
+def region (q : V→K) (D : Finset K) := univ.filter (fun v => q v∈D)
+def spin (q : V→K) (D : Finset K) (v : V) : ℚ := if q v∈D then -1 else 1
+
+theorem spin_product (q : V→K) (D : Finset K) (m : V→Bool) :
+    character q D m=∏ v∈support m,spin q D v := by
+  classical
+  have point (c : K) : (-1:ℚ)^(observed q m c).card =
+      ∏ v : V,if q v=c ∧ m v=true then (-1:ℚ) else 1 := by rw [←prod_filter];simp [observed]
+  simp only [character,point]
+  rw [prod_comm]
+  unfold support
+  rw [prod_filter]
+  apply prod_congr rfl
+  intro v _
+  cases b : m v <;> simp [b,spin,eq_comm]
+
+noncomputable def markPoly (q : V→K) (D : Finset K) : Poly := ∑ m : V→Bool,C (character q D m)*X^(support m).card
+
+theorem physical_product (q : V→K) (D : Finset K) :
+    markPoly q D=((1:Poly)-X)^(region q D).card*(1+X)^(Fintype.card V-(region q D).card) := by
+  classical
+  have marked : markPoly q D = ∑ S : Finset V,∏v∈S,(Polynomial.C (spin q D v)*X:Poly) := by
+    apply Fintype.sum_equiv maskEquiv
+    intro m
+    change C (character q D m)*X^(support m).card=∏v∈support m,(C (spin q D v)*X:Poly)
+    rw [spin_product,map_prod,prod_mul_distrib,prod_const]
+  rw [marked]
+  have e := expand (univ : Finset V) (fun v => (C (spin q D v)*X:Poly))
+  simp only [powerset_univ] at e
+  rw [e]
+  let S := region q D
+  have dual : Sᶜ.card=Fintype.card V-S.card := card_compl S
+  have yes (v : V) (h : v∈S) : (1+C (spin q D v)*X:Poly)=1-X := by
+    have inD := (mem_filter.mp h).2
+    simp [spin,inD,sub_eq_add_neg]
+  have no (v : V) (h : v∈Sᶜ) : (1+C (spin q D v)*X:Poly)=1+X := by
+    have out : q v∉D := by simpa [S,region] using h
+    simp [spin,out]
+  rw [←Finset.prod_mul_prod_compl S (fun v => (1+C (spin q D v)*X:Poly)),
+    prod_congr rfl yes,prod_congr rfl no,prod_const,prod_const,dual]
+
+def radialMask (t k : ℕ) := if k%2=0 ∧ k≤2*t then kernel t (k/2) else 0
+
+theorem integral_mono (t k : ℕ) (c : ℚ) : integral t (C c*X^k)=c*radialMask t k := by
+  classical
+  unfold integral radialMask
+  simp only [coeff_C_mul_X_pow]
+  by_cases good : k%2=0 ∧ k≤2*t
+  · rw [if_pos good,sum_eq_single (k/2)]
+    · have eq : 2*(k/2)=k := by omega
+      simp [eq,mul_comm]
+    · intro u _ ne
+      simp [show 2*u≠k by omega,show k≠2*u by omega]
+    · simp [mem_range,show k/2<t+1 by omega]
+  · rw [if_neg good,mul_zero]
+    apply sum_eq_zero
+    intro u hu
+    have := mem_range.mp hu
+    simp [show 2*u≠k by omega,show k≠2*u by omega]
+
+theorem integral_sum {J : Type} (S : Finset J) (P : J→Poly) (t : ℕ) :
+    integral t (∑ j∈S,P j)=∑ j∈S,integral t (P j) := by
+  classical
+  induction S using Finset.induction_on with
+  | empty => simp [integral]
+  | insert j S hj ih =>
+    rw [sum_insert hj,sum_insert hj,←ih]
+    simp only [integral,coeff_add,mul_add,sum_add_distrib]
+
+theorem region_kernel (q : V→K) (D : Finset K) (t : ℕ) :
+    (∑ m : V→Bool,character q D m*radialMask t (support m).card) =
+    integral t (((1:Poly)-X)^(region q D).card*(1+X)^(Fintype.card V-(region q D).card)) := by
+  rw [←physical_product,markPoly,integral_sum]
+  simp only [integral_mono]
+end MatchingRectangleFloor.Mismatch
+namespace MatchingRectangleFloor.EvenPhysical
+open Finset Values LayerOrbit Alternating HarmonicLayers Mismatch EvenRadial
+variable {V : Type} [Fintype V] [DecidableEq V]
+
+noncomputable def paints (t : ℕ) (q : Fin t×Bool ≃ V) : Cube t ≃ {z : V→Bool // Side (flipOf q) z} where
+  toFun x := ⟨paint q x,paint_flips q x⟩
+  invFun g := unpaint q g.val
+  left_inv x := recover q x
+  right_inv z := Subtype.ext (represent q z.val z.property)
+
+noncomputable def fullCube (t : ℕ) (q r : Fin t×Bool ≃ V) := ∑ x : Cube t,∑ y : Cube t,
+  matrix (profile (2*t) t) (point t q.toEmbedding x).val (point t r.toEmbedding y).val
+
+theorem mismatch_card (A B : Finset V) (t : ℕ) (ha : A.card=t) (hb : B.card=t) :
+    (support (fun v => xor (decide (v∈A)) (decide (v∈B)))).card=2*(t-(A∩B).card) := by
+  classical
+  have sets : support (fun v => xor (decide (v∈A)) (decide (v∈B)))=(A\B)∪(B\A) := by
+    ext v
+    by_cases x : v∈A <;> by_cases y : v∈B <;> simp [support,x,y]
+  have dis : Disjoint (A\B) (B\A) := by
+    apply disjoint_left.mpr
+    intro v h k
+    exact (mem_sdiff.mp h).2 (mem_sdiff.mp k).1
+  rw [sets,card_union_of_disjoint dis]
+  have one := card_sdiff_add_card_inter A B
+  have two := card_sdiff_add_card_inter B A
+  rw [inter_comm B A] at two
+  omega
+
+theorem profile_radial (t r : ℕ) (h : r≤t) : profile (2*t) t (t-r)=kernel t r := by
+  have w := cancel_weight (2*t) t (t-r) (by omega) (by omega)
+  rw [show 2*t-t=t by omega,show t-(t-r)=r by omega] at w
+  have z : (t.choose r:ℚ)*(weight (2*t) t (t-r):ℚ)=(-1:ℚ)^r*(t.factorial:ℚ) := by exact_mod_cast w
+  have ch : (t.choose r:ℚ)≠0 := by exact_mod_cast (Nat.choose_pos h).ne'
+  simp only [profile,alpha,kernel,Nat.sub_self,Nat.zero_add,Nat.cast_one,show 2*t-t=t by omega,Nat.cast_add]
+  field_simp [ch,Nat.factorial_ne_zero]
+  linear_combination z
+
+theorem cell_radial (t : ℕ) (q r : Fin t×Bool ≃ V) (x y : Cube t) :
+    matrix (profile (2*t) t) (point t q.toEmbedding x).val (point t r.toEmbedding y).val =
+      radialMask t (support (encode (paints t q x,paints t r y))).card := by
+  let A := vertices t q.toEmbedding x
+  let B := vertices t r.toEmbedding y
+  have l := mismatch_card A B t (vertices_card t _ _) (vertices_card t _ _)
+  let k := (A∩B).card
+  have small : k≤t := (card_le_card (inter_subset_left (s₁:=A) (s₂:=B))).trans_eq (vertices_card _ _ _)
+  change profile (2*t) t k = radialMask t (support (fun v => xor (decide (v∈A)) (decide (v∈B)))).card
+  rw [l]
+  change _=radialMask t (2*(t-k))
+  rw [show k=t-(t-k) by omega,profile_radial t (t-k) (by omega)]
+  unfold radialMask
+  split_ifs with e
+  · congr 1;omega
+  · omega
+
+open scoped Classical in
+/-- The unweighted full-cube term in the physical score is exactly a sum of
+rational transforms indexed by unions of alternating components. -/
+theorem full_walsh (t : ℕ) (q r : Fin t×Bool ≃ V) :
+    let tag := Quot.mk (PerfectColor.incident (flipOf q) (flipOf r))
+    fullCube t q r = ∑ D : Finset (PerfectColor.Parts (flipOf q) (flipOf r)),
+      integral t (((1:Poly)-Polynomial.X)^(region tag D).card*
+        (1+Polynomial.X)^(Fintype.card V-(region tag D).card)) := by
+  classical
+  let F := fun m : V→Bool => radialMask t (support m).card
+  have e : fullCube t q r=∑ z : Sides (flipOf q) (flipOf r),F (encode z) := by
+    calc
+      _ = ∑ z : Cube t × Cube t,matrix (profile (2*t) t) (point t q.toEmbedding z.1).val (point t r.toEmbedding z.2).val := by simp [fullCube,Fintype.sum_prod_type]
+      _ = _ := Fintype.sum_equiv ((paints t q).prodCongr (paints t r)) _ _ (fun z => cell_radial t q r z.1 z.2)
+  rw [e,walsh_physical]
+  apply sum_congr rfl
+  intro D _
+  exact region_kernel _ D t
+
+theorem bound_transform (t w : ℕ) (h : w≤2*t) :
+    |integral t (((1:Poly)-Polynomial.X)^w*(1+Polynomial.X)^(2*t-w))|≤1 := by
+  let d := t-w+(w-t)
+  let u := d/2
+  by_cases e : d=2*u
+  · have r := full_even t w u h e
+    by_cases z : u=0
+    · rw [z] at r
+      norm_num at r
+      rw [r];norm_num
+    · have hu : (1:ℚ)≤u := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr z
+      have factor : 1≤ |1-(2*(u:ℚ))^2| := by rw [abs_of_nonpos (by nlinarith only [hu,sq_nonneg ((u:ℚ)-1)])];nlinarith only [hu,sq_nonneg ((u:ℚ)-1)]
+      have a := congrArg abs r
+      rw [abs_mul,abs_one] at a
+      have y := mul_le_mul_of_nonneg_right factor (abs_nonneg (integral t (((1:Poly)-Polynomial.X)^w*(1+Polynomial.X)^(2*t-w))))
+      nlinarith only [a,y]
+  · have odd : d=2*u+1 := by dsimp [u] at e ⊢;omega
+    rw [full_odd t w u h odd];norm_num
+
+theorem full_cube_bound (t : ℕ) (q r : Fin t×Bool ≃ V) :
+    |fullCube t q r| ≤ (2:ℚ)^Fintype.card (PerfectColor.Parts (flipOf q) (flipOf r)) := by
+  classical
+  have n : Fintype.card V=2*t := by simpa [Nat.mul_comm] using (Fintype.card_congr q).symm
+  rw [full_walsh]
+  apply le_trans (Finset.abs_sum_le_sum_abs _ _)
+  let tag := Quot.mk (PerfectColor.incident (flipOf q) (flipOf r))
+  calc
+    _ ≤ ∑ _ : Finset (PerfectColor.Parts (flipOf q) (flipOf r)),(1:ℚ) := by
+      apply sum_le_sum
+      intro D _
+      rw [n]
+      exact bound_transform t (region tag D).card ((card_le_univ _).trans_eq n)
+    _ = _ := by simp
+end MatchingRectangleFloor.EvenPhysical
+namespace MatchingRectangleFloor.BooleanAtoms
+private lemma local_lym_mul {p r : ℕ} (𝒜 : Finset (Finset (Fin p)))
+    (hsized : ∀ s ∈ 𝒜, s.card = r + 1) :
+    𝒜.card * (r + 1) ≤
+      (𝒜.biUnion (fun s => s.image (fun a => s.erase a))).card * (p - r) := by
+  classical
+  let shA := 𝒜.biUnion (fun s => s.image (fun a => s.erase a))
+  let E := (𝒜 ×ˢ shA).filter (fun q => q.2 ⊆ q.1)
+  have hE_lhs : 𝒜.card * (r + 1) ≤ E.card := by
+    have hsum : ∑ s ∈ 𝒜, (shA.filter (fun t => t ⊆ s)).card = E.card := by
+      rw [Finset.card_filter, Finset.sum_product]
+      refine Finset.sum_congr rfl fun s _ => ?_
+      rw [Finset.card_filter]
+    rw [← hsum]
+    calc 𝒜.card * (r + 1) = ∑ _s ∈ 𝒜, (r + 1) := by simp
+      _ ≤ ∑ s ∈ 𝒜, (shA.filter (fun t => t ⊆ s)).card := by
+        refine Finset.sum_le_sum fun s hs => ?_
+        have hinj : Set.InjOn (fun a => s.erase a) (s : Set (Fin p)) := by
+          intro a ha b hb heq
+          by_contra hne
+          have hmem : a ∈ s.erase b := Finset.mem_erase.mpr ⟨hne, ha⟩
+          dsimp only at heq
+          rw [← heq] at hmem
+          exact (Finset.mem_erase.mp hmem).1 rfl
+        have hsub : s.image (fun a => s.erase a) ⊆ shA.filter (fun t => t ⊆ s) := by
+          intro t ht
+          obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp ht
+          refine Finset.mem_filter.mpr ⟨?_, Finset.erase_subset a s⟩
+          exact Finset.mem_biUnion.mpr ⟨s, hs, Finset.mem_image_of_mem _ ha⟩
+        calc r + 1 = s.card := (hsized s hs).symm
+          _ = (s.image (fun a => s.erase a)).card := (Finset.card_image_of_injOn hinj).symm
+          _ ≤ (shA.filter (fun t => t ⊆ s)).card := Finset.card_le_card hsub
+  have hE_rhs : E.card ≤ shA.card * (p - r) := by
+    have hsum : ∑ t ∈ shA, (𝒜.filter (fun s => t ⊆ s)).card = E.card := by
+      rw [Finset.card_filter, Finset.sum_product_right]
+      refine Finset.sum_congr rfl fun t _ => ?_
+      rw [Finset.card_filter]
+    rw [← hsum]
+    calc ∑ t ∈ shA, (𝒜.filter (fun s => t ⊆ s)).card
+        ≤ ∑ _t ∈ shA, (p - r) := by
+          refine Finset.sum_le_sum fun t ht => ?_
+          obtain ⟨s0, hs0, ht0⟩ := Finset.mem_biUnion.mp ht
+          obtain ⟨a0, ha0, rfl⟩ := Finset.mem_image.mp ht0
+          have htcard : (s0.erase a0).card = r := by
+            rw [Finset.card_erase_of_mem ha0, hsized s0 hs0]; omega
+          have hsub : 𝒜.filter (fun s => s0.erase a0 ⊆ s) ⊆
+              ((s0.erase a0)ᶜ).image (fun a => insert a (s0.erase a0)) := by
+            intro s hs
+            have hsA := (Finset.mem_filter.mp hs).1
+            have hts := (Finset.mem_filter.mp hs).2
+            have hdiff_card : (s \ s0.erase a0).card = 1 := by
+              have hadd := Finset.card_sdiff_add_card_eq_card hts
+              rw [hsized s hsA, htcard] at hadd; omega
+            obtain ⟨a, ha_eq⟩ := Finset.card_eq_one.mp hdiff_card
+            have ha_mem : a ∈ s \ s0.erase a0 := by rw [ha_eq]; exact Finset.mem_singleton_self a
+            have has : a ∈ s := (Finset.mem_sdiff.mp ha_mem).1
+            have hant : a ∉ s0.erase a0 := (Finset.mem_sdiff.mp ha_mem).2
+            refine Finset.mem_image.mpr ⟨a, Finset.mem_compl.mpr hant, ?_⟩
+            ext u
+            simp only [Finset.mem_insert]
+            constructor
+            · rintro (rfl | hut)
+              · exact has
+              · exact hts hut
+            · intro hus
+              by_cases hut : u ∈ s0.erase a0
+              · exact Or.inr hut
+              · have hu_sd : u ∈ s \ s0.erase a0 := Finset.mem_sdiff.mpr ⟨hus, hut⟩
+                rw [ha_eq, Finset.mem_singleton] at hu_sd
+                exact Or.inl hu_sd
+          calc (𝒜.filter (fun s => s0.erase a0 ⊆ s)).card
+              ≤ (((s0.erase a0)ᶜ).image (fun a => insert a (s0.erase a0))).card :=
+                Finset.card_le_card hsub
+            _ ≤ (s0.erase a0)ᶜ.card := Finset.card_image_le
+            _ = p - r := by
+                rw [Finset.card_compl, Fintype.card_fin, htcard]
+      _ = shA.card * (p - r) := by simp
+  exact hE_lhs.trans hE_rhs
+
+private lemma lym_weight_le {p : ℕ} :
+    ∀ (m : ℕ) (𝒜 : Finset (Finset (Fin p))),
+      (∀ s ∈ 𝒜, s.card ≤ m) →
+      (∀ s ∈ 𝒜, ∀ t ∈ 𝒜, s ⊆ t → s = t) →
+      ∑ s ∈ 𝒜, s.card.factorial * (p - s.card).factorial ≤ p.factorial := by
+  intro m
+  induction m with
+  | zero =>
+    intro 𝒜 hm _
+    have hsub : 𝒜 ⊆ {∅} := by
+      intro s hs
+      rw [Finset.mem_singleton]
+      exact Finset.card_eq_zero.mp (Nat.le_zero.mp (hm s hs))
+    calc ∑ s ∈ 𝒜, s.card.factorial * (p - s.card).factorial
+        ≤ ∑ s ∈ ({∅} : Finset (Finset (Fin p))), s.card.factorial * (p - s.card).factorial :=
+          Finset.sum_le_sum_of_subset hsub
+      _ = p.factorial := by simp
+  | succ r ih =>
+    intro 𝒜 hm hanti
+    by_cases htop_empty : (𝒜.filter (fun s => s.card = r + 1)) = ∅
+    · refine ih 𝒜 (fun s hs => ?_) hanti
+      have hne : s.card ≠ r + 1 := by
+        intro heq
+        have : s ∈ 𝒜.filter (fun s => s.card = r + 1) := Finset.mem_filter.mpr ⟨hs, heq⟩
+        rw [htop_empty] at this
+        exact Finset.notMem_empty s this
+      have := hm s hs
+      omega
+    · have hrp : r + 1 ≤ p := by
+        obtain ⟨s0, hs0⟩ := Finset.nonempty_iff_ne_empty.mpr htop_empty
+        have hcard : s0.card = r + 1 := (Finset.mem_filter.mp hs0).2
+        have hle : s0.card ≤ p := by simpa using Finset.card_le_univ s0
+        omega
+      classical
+      let 𝒜top := 𝒜.filter (fun s => s.card = r + 1)
+      let 𝒜low := 𝒜.filter (fun s => s.card ≤ r)
+      let shTop := 𝒜top.biUnion (fun s => s.image (fun a => s.erase a))
+      have hpart : 𝒜 = 𝒜low ∪ 𝒜top := by
+        ext s
+        simp only [𝒜low, 𝒜top, Finset.mem_union, Finset.mem_filter]
+        constructor
+        · intro hs
+          have := hm s hs
+          by_cases h : s.card = r + 1
+          · exact Or.inr ⟨hs, h⟩
+          · exact Or.inl ⟨hs, by omega⟩
+        · rintro (⟨hs, _⟩ | ⟨hs, _⟩) <;> exact hs
+      have hdisj_orig : Disjoint 𝒜low 𝒜top := by
+        rw [Finset.disjoint_left]
+        intro s h1 h2
+        have := (Finset.mem_filter.mp h1).2
+        have := (Finset.mem_filter.mp h2).2
+        omega
+      have hsh_card : ∀ t ∈ shTop, t.card = r := by
+        intro t ht
+        obtain ⟨s, hs, ht'⟩ := Finset.mem_biUnion.mp ht
+        obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp ht'
+        rw [Finset.card_erase_of_mem ha, (Finset.mem_filter.mp hs).2]; omega
+      have hdisj_new : Disjoint 𝒜low shTop := by
+        rw [Finset.disjoint_left]
+        intro t ht1 ht2
+        have htA := (Finset.mem_filter.mp ht1).1
+        obtain ⟨s, hs, ht'⟩ := Finset.mem_biUnion.mp ht2
+        obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp ht'
+        have hsA := (Finset.mem_filter.mp hs).1
+        have heq := hanti (s.erase a) htA s hsA (Finset.erase_subset a s)
+        have hlt : (s.erase a).card < s.card := by
+          rw [Finset.card_erase_of_mem ha, (Finset.mem_filter.mp hs).2]; omega
+        rw [heq] at hlt
+        exact lt_irrefl _ hlt
+      have hanti_new : ∀ u ∈ 𝒜low ∪ shTop, ∀ v ∈ 𝒜low ∪ shTop, u ⊆ v → u = v := by
+        intro u hu v hv huv
+        rcases Finset.mem_union.mp hu with hu1 | hu2 <;> rcases Finset.mem_union.mp hv with hv1 | hv2
+        · exact hanti u (Finset.mem_filter.mp hu1).1 v (Finset.mem_filter.mp hv1).1 huv
+        · obtain ⟨s, hs, hv'⟩ := Finset.mem_biUnion.mp hv2
+          obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hv'
+          have heq := hanti u (Finset.mem_filter.mp hu1).1 s (Finset.mem_filter.mp hs).1
+            (huv.trans (Finset.erase_subset a s))
+          have := (Finset.mem_filter.mp hu1).2
+          have := (Finset.mem_filter.mp hs).2
+          rw [heq] at *; omega
+        · have hu_c := hsh_card u hu2
+          have hv_c := (Finset.mem_filter.mp hv1).2
+          have heq := Finset.eq_of_subset_of_card_le huv (by omega)
+          rw [heq] at hu2
+          exact absurd hu2 (Finset.disjoint_left.mp hdisj_new hv1)
+        · exact Finset.eq_of_subset_of_card_le huv (by rw [hsh_card u hu2, hsh_card v hv2])
+      have hm_new : ∀ s ∈ 𝒜low ∪ shTop, s.card ≤ r := by
+        intro s hs
+        rcases Finset.mem_union.mp hs with h1 | h2
+        · exact (Finset.mem_filter.mp h1).2
+        · exact le_of_eq (hsh_card s h2)
+      have hih := ih (𝒜low ∪ shTop) hm_new hanti_new
+      have hlym := local_lym_mul 𝒜top (fun s hs => (Finset.mem_filter.mp hs).2)
+      have hwt_top :
+          ∑ s ∈ 𝒜top, s.card.factorial * (p - s.card).factorial ≤
+            ∑ t ∈ shTop, t.card.factorial * (p - t.card).factorial := by
+        have hlhs : ∑ s ∈ 𝒜top, s.card.factorial * (p - s.card).factorial =
+            𝒜top.card * ((r + 1).factorial * (p - (r + 1)).factorial) := by
+          calc ∑ s ∈ 𝒜top, s.card.factorial * (p - s.card).factorial
+              = ∑ _s ∈ 𝒜top, (r + 1).factorial * (p - (r + 1)).factorial :=
+                Finset.sum_congr rfl fun s hs => by rw [(Finset.mem_filter.mp hs).2]
+            _ = _ := by simp
+        have hrhs : ∑ t ∈ shTop, t.card.factorial * (p - t.card).factorial =
+            shTop.card * (r.factorial * (p - r).factorial) := by
+          calc ∑ t ∈ shTop, t.card.factorial * (p - t.card).factorial
+              = ∑ _t ∈ shTop, r.factorial * (p - r).factorial :=
+                Finset.sum_congr rfl fun t ht => by rw [hsh_card t ht]
+            _ = _ := by simp
+        rw [hlhs, hrhs]
+        have hfac1 : (r + 1).factorial = (r + 1) * r.factorial := Nat.factorial_succ r
+        have hfac2 : (p - r).factorial = (p - r) * (p - (r + 1)).factorial := by
+          have heq : p - r = (p - (r + 1)) + 1 := by omega
+          rw [heq, Nat.factorial_succ]
+        rw [hfac1, hfac2]
+        calc 𝒜top.card * ((r + 1) * r.factorial * (p - (r + 1)).factorial)
+            = (𝒜top.card * (r + 1)) * (r.factorial * (p - (r + 1)).factorial) := by ring
+          _ ≤ (shTop.card * (p - r)) * (r.factorial * (p - (r + 1)).factorial) :=
+              Nat.mul_le_mul_right _ hlym
+          _ = shTop.card * (r.factorial * ((p - r) * (p - (r + 1)).factorial)) := by ring
+      calc ∑ s ∈ 𝒜, s.card.factorial * (p - s.card).factorial
+          = ∑ s ∈ 𝒜low, s.card.factorial * (p - s.card).factorial +
+              ∑ s ∈ 𝒜top, s.card.factorial * (p - s.card).factorial := by
+            rw [hpart, Finset.sum_union hdisj_orig]
+        _ ≤ ∑ s ∈ 𝒜low, s.card.factorial * (p - s.card).factorial +
+              ∑ t ∈ shTop, t.card.factorial * (p - t.card).factorial :=
+            Nat.add_le_add_left hwt_top _
+        _ = ∑ s ∈ 𝒜low ∪ shTop, s.card.factorial * (p - s.card).factorial :=
+            (Finset.sum_union hdisj_new).symm
+        _ ≤ p.factorial := hih
+
+theorem sperner_finset {p : ℕ} (𝒜 : Finset (Finset (Fin p)))
+    (hanti : ∀ s ∈ 𝒜, ∀ t ∈ 𝒜, s ⊆ t → s = t) :
+    𝒜.card ≤ Nat.choose p (p / 2) := by
+  have hwt := lym_weight_le p 𝒜 (fun s _ => by simpa using Finset.card_le_univ s) hanti
+  have hmul : 𝒜.card * p.factorial ≤ Nat.choose p (p / 2) * p.factorial := by
+    calc 𝒜.card * p.factorial
+        = ∑ _s ∈ 𝒜, p.factorial := by simp
+      _ = ∑ s ∈ 𝒜, p.choose s.card * (s.card.factorial * (p - s.card).factorial) := by
+          refine Finset.sum_congr rfl fun s _ => ?_
+          have hle : s.card ≤ p := by simpa using Finset.card_le_univ s
+          have h := Nat.choose_mul_factorial_mul_factorial hle
+          linarith
+      _ ≤ ∑ s ∈ 𝒜, p.choose (p / 2) * (s.card.factorial * (p - s.card).factorial) :=
+          Finset.sum_le_sum fun s _ => Nat.mul_le_mul_right _ (Nat.choose_le_middle s.card p)
+      _ = p.choose (p / 2) * ∑ s ∈ 𝒜, s.card.factorial * (p - s.card).factorial :=
+          (Finset.mul_sum _ _ _).symm
+      _ ≤ p.choose (p / 2) * p.factorial := Nat.mul_le_mul_left _ hwt
+  exact Nat.le_of_mul_le_mul_right hmul (Nat.factorial_pos p)
+
+end MatchingRectangleFloor.BooleanAtoms
+namespace MatchingRectangleFloor.BooleanAtoms
+open Finset
+variable {C : Type} [Fintype C] [DecidableEq C]
+theorem width (A : Finset (Finset C)) (anti : ∀ a∈A,∀ b∈A,a⊆b→a=b) :
+    A.card ≤ (Fintype.card C).choose (Fintype.card C/2) := by
+  classical
+  let e := (Fintype.equivFin C).toEmbedding
+  let f := fun a : Finset C => a.map e
+  have inj : Function.Injective f := by
+    intro a b eq
+    ext v
+    have z := Finset.ext_iff.mp eq (e v)
+    simpa [f] using z
+  have eA : (A.image f).card=A.card := card_image_of_injective _ inj
+  rw [←eA]
+  apply sperner_finset
+  intro u hu v hv sub
+  obtain ⟨a,ha,rfl⟩ := mem_image.mp hu
+  obtain ⟨b,hb,rfl⟩ := mem_image.mp hv
+  exact congrArg f (anti a ha b hb (by
+    intro i hi
+    have h := sub (show e i ∈ f a by simpa [f] using hi)
+    simpa [f] using h))
+
+theorem regular_bins (weight : Finset C→ℕ) (strict : ∀ a b,a⊆b→weight a=weight b→a=b) (n : ℕ) :
+    (univ.filter (fun d : Finset C => weight d=n)).card ≤ (Fintype.card C).choose (Fintype.card C/2) := by
+  apply width
+  intro a ha b hb le
+  exact strict a b le ((mem_filter.mp ha).2.trans (mem_filter.mp hb).2.symm)
+
+theorem radial_tail (m : ℕ) :
+    2*(∑ i∈range m,1/((2*(i:ℚ)+1)*(2*i+3)))=1-1/(2*m+1) := by
+  induction m with
+  | zero => norm_num
+  | succ m ih =>
+    rw [sum_range_succ,mul_add,ih]
+    push_cast
+    field_simp
+    ring
+
+/-- A finite collection of weights symmetrically located about the center. One
+central fiber and at most two tails per offset give an absolute sum at most 2W. -/
+theorem weighted_extent {J : Type} [Fintype J] (offset : J→ℕ) (m W : ℕ) (small : ∀ j,offset j ≤ m)
+    (zero : (univ.filter fun i => offset i=0).card≤W)
+    (later : ∀ u,0<u→(univ.filter fun i => offset i=u).card≤2*W) :
+    (∑ j : J,if offset j=0 then (1:ℚ) else 1/((2*(offset j:ℚ)-1)*(2*offset j+1))) ≤ 2*W := by
+  classical
+  let G := fun u : ℕ => if u=0 then (1:ℚ) else 1/((2*(u:ℚ)-1)*(2*u+1))
+  have split (j : J) : G (offset j)=∑ u∈range (m+1),if offset j=u then G u else 0 := by simp [show offset j < m+1 by have := small j;omega]
+  change (∑ j : J,G (offset j))≤_
+  rw [sum_congr rfl (fun j _ => split j),sum_comm,sum_range_succ']
+  have bins (u : ℕ) : (∑ j : J,if offset j=u then G u else 0)=G u*(univ.filter fun j => offset j=u).card := by
+    rw [←sum_filter,sum_const,nsmul_eq_mul,mul_comm]
+  simp only [bins]
+  have bound : (∑ u∈range m,G (u+1)*(univ.filter fun j => offset j=u+1).card) ≤ (2*W)*∑ u∈range m,1/((2*(u:ℚ)+1)*(2*u+3)) := by
+    rw [mul_sum]
+    apply sum_le_sum
+    intro u _
+    have h : (((univ.filter fun j => offset j=u+1).card:ℕ):ℚ) ≤ 2*W := by exact_mod_cast later (u+1) (by omega)
+    have exactG : G (u+1)=1/((2*(u:ℚ)+1)*(2*u+3)) := by simp [G];ring
+    rw [exactG,mul_comm]
+    exact mul_le_mul_of_nonneg_right h (by positivity)
+  have z := radial_tail m
+  have non : 0≤(1:ℚ)/(2*m+1) := by positivity
+  have x : (univ.filter (fun j => offset j=0)).card≤(W:ℚ) := by exact_mod_cast zero
+  simp only [G,if_pos rfl,one_mul] at *
+  nlinarith only [bound,x,congrArg (fun a : ℚ => a*W) z,mul_nonneg non (Nat.cast_nonneg W)]
+end MatchingRectangleFloor.BooleanAtoms
+
+namespace MatchingRectangleFloor.EvenPhysical
+open Finset Values LayerOrbit Alternating HarmonicLayers Mismatch PerfectColor BooleanAtoms EvenRadial
+open scoped Classical
+variable {V : Type} [Fintype V] [DecidableEq V]
+
+theorem union_even (t : ℕ) (q r : Fin t×Bool ≃ V) (D : Finset (Parts (flipOf q) (flipOf r))) :
+    Even (region (Quot.mk (incident (flipOf q) (flipOf r))) D).card := by
+  classical
+  let S := region (Quot.mk (incident (flipOf q) (flipOf r))) D
+  let x : {m : V→Bool // Side (flipOf q) m} := (sideBits q).symm (fun _ => false)
+  have closed (v : V) (hv : v∈S) : flipOf q v∈S := by
+    have a : (Quot.mk _ v : Parts (flipOf q) (flipOf r))=Quot.mk _ (flipOf q v) := Quot.sound (Or.inl rfl)
+    simpa only [S,region,mem_filter,mem_univ,true_and,←a] using hv
+  have z := split_half S (flipOf q) (flipOf_twice q) closed x.val x.property
+  change Even S.card
+  exact ⟨_,z.symm.trans (two_mul _)⟩
+
+theorem union_strict {C : Type} [Fintype C] [DecidableEq C] (q : V→C) (onto : Function.Surjective q)
+    (D E : Finset C) (sub : D⊆E) (size : (region q D).card=(region q E).card) : D=E := by
+  classical
+  have rs : region q D⊆region q E := fun v hv => mem_filter.mpr ⟨mem_univ _,sub (mem_filter.mp hv).2⟩
+  have eq := eq_of_subset_of_card_le rs size.ge
+  ext c
+  obtain ⟨v,rfl⟩ := onto c
+  simpa only [region,mem_filter,mem_univ,true_and] using Finset.ext_iff.mp eq v
+
+/-- A signed finite estimate uniform in all the actual alternating cycle lengths.
+It also applies to odd middle layers where the correction vanishes identically. -/
+theorem sharp_full_cube_bound (t : ℕ) (q r : Fin t×Bool ≃ V) :
+    |fullCube t q r| ≤ 2*((Fintype.card (Parts (flipOf q) (flipOf r))).choose
+      (Fintype.card (Parts (flipOf q) (flipOf r))/2):ℚ) := by
+  classical
+  let K := Parts (flipOf q) (flipOf r)
+  let tag : V→K := Quot.mk _
+  let w := fun D : Finset K => (region tag D).card
+  let S := fun z : ℕ => (univ : Finset (Finset K)).filter (fun D => w D=z)
+  let W := (Fintype.card K).choose (Fintype.card K/2)
+  let radial := fun z => integral t (((1:Poly)-Polynomial.X)^z*(1+Polynomial.X)^(2*t-z))
+  have onto : Function.Surjective tag := fun C => Quot.inductionOn C (fun v => ⟨v,rfl⟩)
+  have bins (k : ℕ) : (S k).card≤W := regular_bins w ((fun a b => union_strict tag onto a b)) k
+  have n : Fintype.card V=2*t := by simpa [Nat.mul_comm] using (Fintype.card_congr q).symm
+  have wle (D : Finset K) : w D≤2*t := (card_le_univ (region tag D)).trans_eq n
+  have we (D : Finset K) : Even (w D) := union_even t q r D
+  have sum : fullCube t q r=∑ D : Finset K,radial (w D) := by
+    simpa only [n] using full_walsh t q r
+  rw [sum]
+  change _≤2*(W:ℚ)
+  let off := fun D : Finset K => (t-w D+(w D-t))/2
+  by_cases te : Even t
+  · have delta (D : Finset K) : t-w D+(w D-t)=2*off D := by
+      obtain ⟨a,ha⟩ := te
+      obtain ⟨b,hb⟩ := we D
+      dsimp only [off];omega
+    have central : (univ.filter fun D => off D=0).card≤W := by
+      refine le_trans ?_ (bins t)
+      apply card_le_card
+      intro D h
+      have z := (mem_filter.mp h).2
+      have := delta D
+      apply mem_filter.mpr;exact ⟨mem_univ _,by omega⟩
+    have tails (u : ℕ) (_ : 0<u) : (univ.filter fun D => off D=u).card≤2*W := by
+      have sub : (univ.filter (fun D => off D=u))⊆ S (t-2*u) ∪ S (t+2*u) := by
+        intro D h
+        have e := (mem_filter.mp h).2
+        have d := delta D
+        simp only [S,mem_union,mem_filter,mem_univ,true_and]
+        omega
+      exact (card_le_card sub).trans ((card_union_le ..).trans (by have := bins (t-2*u);have := bins (t+2*u);omega))
+    have absval (D : Finset K) : |radial (w D)| =
+        if off D=0 then 1 else 1/((2*(off D:ℚ)-1)*(2*off D+1)) := by
+      have f := full_even t (w D) (off D) (wle D) (delta D)
+      change (1-(2*(off D:ℚ))^2)*radial (w D)=1 at f
+      split_ifs with z
+      · rw [z] at f;norm_num at f;rw [f];norm_num
+      · have one : (1:ℚ)≤off D := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr z
+        have neg : 1-(2*(off D:ℚ))^2<0 := by nlinarith only [one,sq_nonneg ((off D:ℚ)-1)]
+        have eq := congrArg abs f
+        rw [abs_mul,abs_of_neg neg,abs_one] at eq
+        apply (eq_div_iff (show (2*(off D:ℚ)-1)*(2*off D+1)≠0 by nlinarith only [one,sq_nonneg ((off D:ℚ)-1)])).mpr
+        nlinarith only [eq]
+    apply (Finset.abs_sum_le_sum_abs ..).trans
+    simp only [absval]
+    exact weighted_extent off (2*t) W (fun D => by have := wle D;dsimp only [off];omega) central tails
+  · have null (D : Finset K) : radial (w D)=0 := by
+      apply full_odd t (w D) (off D) (wle D)
+      obtain ⟨b,hb⟩ := we D
+      have odd := te
+      rw [Nat.even_iff] at odd
+      dsimp only [off];omega
+    simp [null]
+end MatchingRectangleFloor.EvenPhysical
