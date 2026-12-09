@@ -3554,427 +3554,163 @@ theorem cycle_score {t : ℕ} (hk : Fintype.card V=2*t) (odd : ∃ u,t=2*u+1)
   exact_mod_cast e
 end MatchingRectangleFloor.Alternating
 
-namespace MatchingRectangleFloor.Mismatch
-open PerfectColor
-variable {V : Type} [Fintype V]
-def Side (a : V→V) (x : V→Bool) := ∀ v,x (a v)= !(x v)
-abbrev Fiber (a b : V→V) (m : V→Bool) := {x : V→Bool // Side a x ∧ Side b (fun v => xor (x v) (m v))}
-private theorem flipdiff : ∀ x y u v k l : Bool,
-    xor x k= !(xor y l) → xor u k= !(xor v l) → xor x u=xor y v := by decide
-private theorem putdiff : ∀ x u k l d : Bool,
-    xor x k= !(xor u l) → xor (xor d x) k = !(xor (xor d u) l) := by decide
+namespace MatchingRectangleFloor.HalfExtrema
+open Finset
+variable {I : Type} [Fintype I]
+def quad (P : I→I→ℚ) (f : I→ℚ) := ∑i,∑j,P i j*f i*f j
+def half (s : I→ℚ) := fun x => (1+s x)/2
+def Signs (s : I→ℚ) := ∀i,s i=1 ∨ s i= -1
 
-noncomputable def torsor (a b : V→V) (m : V→Bool) (start : Fiber a b m) :
-    Fiber a b m ≃ (Parts a b → Bool) where
-  toFun y := Quot.lift (fun v => xor (y.val v) (start.val v)) (by
-    intro v w e
-    rcases e with rfl|rfl
-    · rw [y.property.1,start.property.1];cases y.val v <;> cases start.val v <;> rfl
-    · exact (flipdiff _ _ _ _ _ _ (y.property.2 v) (start.property.2 v)).symm)
-  invFun g := ⟨fun v => xor (g (Quot.mk _ v)) (start.val v),by
-    constructor
-    · intro v
-      have eq : (Quot.mk _ v : Parts a b)=Quot.mk _ (a v) := Quot.sound (Or.inl rfl)
-      dsimp only
-      rw [←eq,start.property.1]
-      cases g (Quot.mk _ v) <;> cases start.val v <;> rfl
-    · intro v
-      have eq : (Quot.mk _ v : Parts a b)=Quot.mk _ (b v) := Quot.sound (Or.inr rfl)
-      dsimp only
-      rw [←eq]
-      exact putdiff _ _ _ _ _ (start.property.2 v)⟩
-  left_inv y := by
-    apply Subtype.ext;funext v
-    change xor (xor (y.val v) (start.val v)) (start.val v)=y.val v
-    cases y.val v <;> cases start.val v <;> rfl
-  right_inv g := by
-    funext z
-    induction z using Quot.ind with | _ v =>
-      change xor (xor (g (Quot.mk _ v)) (start.val v)) (start.val v)=g (Quot.mk _ v)
-      cases g (Quot.mk _ v) <;> cases start.val v <;> rfl
+theorem center (P : I→I→ℚ) (s : I→ℚ) (r : ℚ) (row : ∀i,(∑j,P i j)=r)
+    (sym : ∀ i j,P i j=P j i) (bal : (∑i,s i)=0) :
+    4*quad P (half s) = quad P (fun _ => 1)+quad P s := by
+  have col (j : I) : (∑i,P i j)=r := by rw [←row j];apply sum_congr rfl;intro i _;exact sym i j
+  have a : (∑i,∑j,P i j*s i)=0 := by simp only [←sum_mul,row,←mul_sum,bal,mul_zero]
+  have b : (∑i,∑j,P i j*s j)=0 := by rw [sum_comm];simp only [←sum_mul,col,←mul_sum,bal,mul_zero]
+  have exp (i j : I) : 4*(P i j*half s i*half s j)=P i j+P i j*s i+P i j*s j+P i j*s i*s j := by unfold half;ring
+  simp only [quad,mul_sum,exp,sum_add_distrib,mul_one] at *
+  linarith only [a,b]
 
-abbrev Masks (a b : V→V) := {m : V→Bool // Nonempty (Fiber a b m)}
-abbrev Sides (a b : V→V) := {x : V→Bool // Side a x} × {y : V→Bool // Side b y}
-
-def encode {a b : V→V} (c : Sides a b) : V→Bool := fun v => xor (c.1.val v) (c.2.val v)
-def original {a b : V→V} (c : Sides a b) : Fiber a b (encode c) :=
-  ⟨c.1.val,c.1.property,by
-    have eq : (fun v => xor (c.1.val v) (encode c v))=c.2.val := by
-      funext v;unfold encode;cases c.1.val v <;> cases c.2.val v <;> rfl
-    rw [eq];exact c.2.property⟩
-
-private theorem fiber_eq {a b : V→V} {m n : V→Bool} (e : m=n)
-    (x : Fiber a b m) (y : Fiber a b n) (v : x.val=y.val) : HEq x y := by
-  subst n;exact heq_of_eq (Subtype.ext v)
-
-def indexed (a b : V→V) : Sides a b ≃ (Σ m : Masks a b,Fiber a b m.val) where
-  toFun c := ⟨⟨encode c,⟨original c⟩⟩,original c⟩
-  invFun z := (⟨z.2.val,z.2.property.1⟩,⟨fun v => xor (z.2.val v) (z.1.val v),z.2.property.2⟩)
-  left_inv c := by
-    apply Prod.ext
-    · rfl
-    · apply Subtype.ext;funext v
-      change xor (c.1.val v) (xor (c.1.val v) (c.2.val v))=c.2.val v
-      cases c.1.val v <;> cases c.2.val v <;> rfl
-  right_inv z := by
-    rcases z with ⟨⟨m,hm⟩,⟨x,hx⟩⟩
-    apply Sigma.ext
-    · apply Subtype.ext;funext v
-      change xor (x v) (xor (x v) (m v))=m v
-      cases x v <;> cases m v <;> rfl
-    · apply fiber_eq (a:=a) (b:=b)
-      · funext v
-        change xor (x v) (xor (x v) (m v))=m v
-        cases x v <;> cases m v <;> rfl
-      · rfl
-
-theorem fiber_card {a b : V→V} {m : V→Bool} (w : Fiber a b m) :
-    Nat.card (Fiber a b m)=2^Fintype.card (Parts a b) := by
+theorem maximal (P : I→I→ℚ) (s c : I→ℚ) (hs : Signs s) (hc : Signs c)
+    (pos : ∀i j,0<P i j*c i*c j) :
+    quad P s ≤ quad P c ∧ (quad P s=quad P c → s=c ∨ s=fun i => -c i) := by
   classical
-  rw [Nat.card_congr (torsor a b m w),Nat.card_eq_fintype_card,Fintype.card_fun,Fintype.card_bool]
+  let Z := fun i j => P i j*c i*c j-P i j*s i*s j
+  have nn (i j : I) : 0≤Z i j := by
+    have e := pos i j
+    rcases hs i with si|si <;> rcases hs j with sj|sj <;> rcases hc i with ci|ci <;> rcases hc j with cj|cj <;>
+      simp only [Z,si,sj,ci,cj,mul_neg,mul_one,neg_neg] at * <;> linarith
+  have total : quad P c-quad P s=∑i,∑j,Z i j := by simp only [Z,quad,sum_sub_distrib]
+  have cap : 0≤∑i,∑j,Z i j := sum_nonneg (fun i _ => sum_nonneg (fun j _ => nn i j))
+  refine ⟨by linarith,?_⟩
+  intro eq
+  have zero (i j : I) : Z i j=0 := by
+    have a := single_le_sum (s:=univ) (fun z _ => nn i z) (mem_univ j)
+    have b := single_le_sum (s:=univ) (fun z _ => sum_nonneg (s:=univ) (fun w _ => nn z w)) (mem_univ i)
+    linarith only [nn i j,a,b,total,eq]
+  have pairwise (i j : I) : s i*s j=c i*c j := by
+    have eq := zero i j
+    have p := pos i j
+    have ne : P i j≠0 := by rintro h;rw [h,zero_mul,zero_mul] at p;exact (lt_irrefl _ p)
+    apply mul_left_cancel₀ ne
+    dsimp only [Z] at eq
+    linarith only [show P i j*(c i*c j)-P i j*(s i*s j)=0 by simpa only [mul_assoc] using eq]
+  by_cases empty : IsEmpty I
+  · exact Or.inl (funext (fun i => empty.false i |>.elim))
+  · obtain ⟨i⟩ := not_isEmpty_iff.mp empty
+    have all (j : I) : s i*s j=c i*c j := pairwise i j
+    rcases hs i with a|a <;> rcases hc i with b|b
+    · exact Or.inl (funext (fun j => by simpa [a,b] using all j))
+    · exact Or.inr (funext (fun j => by simpa [a,b] using all j))
+    · exact Or.inr (funext (fun j => by have q := all j;simp [a,b] at q;linarith))
+    · exact Or.inl (funext (fun j => by simpa [a,b] using all j))
 
-theorem masks_times_fibers (a b : V→V) :
-    Nat.card (Masks a b)*2^Fintype.card (Parts a b)=Nat.card (Sides a b) := by
-  classical
-  letI : Fintype (Masks a b) := Fintype.ofFinite _
-  letI (m : Masks a b) : Fintype (Fiber a b m.val) := Fintype.ofFinite _
-  rw [Nat.card_congr (indexed a b)]
-  simp only [Nat.card_eq_fintype_card,Fintype.card_sigma]
-  have exactCard (m : Masks a b) : Fintype.card (Fiber a b m.val)=2^Fintype.card (Parts a b) := by
-    rw [←Nat.card_eq_fintype_card];exact fiber_card m.property.some
-  simp [exactCard,Nat.card_eq_fintype_card,nsmul_eq_mul]
-end MatchingRectangleFloor.Mismatch
-namespace MatchingRectangleFloor.Mismatch
-open Finset PerfectColor
+theorem half_maximal (P : I→I→ℚ) (s c : I→ℚ) (hs : Signs s) (hc : Signs c)
+    (ps : ∀i j,0<P i j*c i*c j) (r : ℚ) (row : ∀i,(∑j,P i j)=r)
+    (sym : ∀ i j,P i j=P j i) (bs : (∑i,s i)=0) (bc : (∑i,c i)=0) :
+    quad P (half s) ≤ quad P (half c) ∧
+    (quad P (half s)=quad P (half c) → s=c ∨ s=fun i => -c i) := by
+  have h := maximal P s c hs hc ps
+  have a := center P s r row sym bs
+  have b := center P c r row sym bc
+  exact ⟨by linarith only [h.1,a,b], fun eq => h.2 (by linarith only [a,b,eq])⟩
+end MatchingRectangleFloor.HalfExtrema
+namespace MatchingRectangleFloor.PhysicalHalf
+open Finset LayerOrbit Values HarmonicLayers Alternating HalfExtrema
 variable {V : Type} [Fintype V] [DecidableEq V]
 
-theorem split_half (S : Finset V) (a : V→V) (inv : ∀v,a (a v)=v)
-    (closed : ∀v∈S,a v∈S) (x : V→Bool) (hx : Side a x) :
-    2*(S.filter fun v => x v=true).card=S.card := by
-  classical
-  let P := S.filter (fun v => x v=true)
-  let N := S.filter (fun v => ¬x v=true)
-  let turn : ↥P ≃ ↥N := {
-    toFun := fun v => ⟨a v,by
-      obtain ⟨hv,tx⟩ := mem_filter.mp v.property
-      exact mem_filter.mpr ⟨closed v hv,by simp [hx v,tx]⟩⟩
-    invFun := fun v => ⟨a v,by
-      obtain ⟨hv,tx⟩ := mem_filter.mp v.property
-      exact mem_filter.mpr ⟨closed v hv,by simp [hx v,tx]⟩⟩
-    left_inv := fun v => Subtype.ext (inv v)
-    right_inv := fun v => Subtype.ext (inv v) }
-  have e : P.card=N.card := by simpa only [Fintype.card_coe] using Fintype.card_congr turn
-  have total : P.card+N.card=S.card := card_filter_add_card_filter_not _
-  change 2*P.card=_
-  omega
+noncomputable def gridQ (k t : ℕ) (x y : Cube t×Cube t) :=
+  gram k t x.1 y.1*gram k t x.2 y.2
+noncomputable def checker (t : ℕ) (x : Cube t×Cube t) := pol t x.1*pol t x.2
+noncomputable def observed (k t : ℕ) (q r : Fin t×Bool ↪ V) (s : (Cube t×Cube t)→ℚ) (p : Equiv.Perm V) :=
+  ∑x : Cube t×Cube t,half s x*pairScore k t p (point t q x.1,point t r x.2)
 
-def field (S : Finset V) (x y : V→Bool) (p q : Bool) := (S.filter fun v => x v=p ∧ y v=q).card
+theorem covariance (k t : ℕ) (ht : 2*t≤k) (hk : Fintype.card V=k)
+    (q r : Fin t×Bool ↪ V) (s : (Cube t×Cube t)→ℚ) :
+    dimension k t*(∑p : Equiv.Perm V,(observed k t q r s p)^2)=
+      (Fintype.card (Equiv.Perm V):ℚ)*quad (gridQ k t) (half s) := by
+  let place := fun x : Cube t×Cube t => (point t q x.1,point t r x.2)
+  let g := fun p x => half s x*pairScore k t p (place x)
+  have moment (x y : Cube t×Cube t) : dimension k t*(∑p : Equiv.Perm V,g p x*g p y)=
+       (Fintype.card (Equiv.Perm V):ℚ)*(gridQ k t x y*half s x*half s y) := by
+    have m := Star.kernel_cov hk ht (place x) (place y)
+    change _*(∑p : Equiv.Perm V,_*_)= _*(matrix _ (point t q x.1).val (point t q y.1).val*matrix _ (point t r x.2).val (point t r y.2).val) at m
+    simp only [entry] at m
+    have terms (p : Equiv.Perm V) : g p x*g p y=(half s x*half s y)*(pairScore k t p (place x)*pairScore k t p (place y)) := by dsimp only [g];ring
+    simp only [terms,←mul_sum,gridQ]
+    linear_combination (half s x*half s y)*m
+  change dimension k t*(∑p : Equiv.Perm V,(∑x,g p x)^2)=_
+  simp only [quad,pow_two,sum_mul,mul_sum]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro x _
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro y _
+  have rev (p : Equiv.Perm V) : g p x*g p y=g p y*g p x := mul_comm _ _
+  simpa only [mul_sum,rev] using moment x y
 
-theorem equal_even (S : Finset V) (x y : V→Bool)
-    (eq : (S.filter fun v => x v=true).card=(S.filter fun v => y v=true).card) :
-    Even ((S.filter fun v => x v≠y v).card) := by
-  classical
-  have rows : field S x y true true+field S x y true false=(S.filter fun v => x v=true).card := by
-    have z := card_filter_add_card_filter_not (s:=S.filter fun v => x v=true) (fun v => y v=true)
-    simpa only [field,filter_filter,Bool.not_eq_true] using z
-  have cols : field S x y true true+field S x y false true=(S.filter fun v => y v=true).card := by
-    have z := card_filter_add_card_filter_not (s:=S.filter fun v => y v=true) (fun v => x v=true)
-    simpa only [field,filter_filter,Bool.not_eq_true,and_comm] using z
-  let D := S.filter fun v => x v≠y v
-  have l : (D.filter fun v => x v=true).card=field S x y true false := by
-    apply congrArg Finset.card
-    ext v
-    cases hx : x v <;> cases hy : y v <;> simp [field,D,hx,hy]
-  have r : (D.filter fun v => ¬x v=true).card=field S x y false true := by
-    apply congrArg Finset.card
-    ext v
-    cases hx : x v <;> cases hy : y v <;> simp [field,D,hx,hy]
-  have sum : (D.filter fun v => x v=true).card+(D.filter fun v => ¬x v=true).card=D.card := card_filter_add_card_filter_not _
-  rw [l,r] at sum
-  refine ⟨field S x y true false,?_⟩
-  change D.card=_
-  omega
+theorem gram_signed_pos (k t : ℕ) (ht : 2*t≤k) (x y : Cube t) :
+    0<gram k t x y*(pol t x*pol t y) := by
+  let j := Alternating.dist t x y
+  have jt : j≤t := dist_le t x y
+  have ep := cancel_weight k t (t-j) ht (by omega)
+  rw [show t-(t-j)=j by omega] at ep
+  have zz : ((k-t).choose j:ℚ)*(weight k t (t-j):ℚ)=(-1:ℚ)^j*((k-t).factorial:ℚ) := by exact_mod_cast ep
+  have cp : (0:ℚ)<(k-t).choose j := by exact_mod_cast Nat.choose_pos (show j≤k-t by omega)
+  have fn : (0:ℚ)<(k-t).factorial := by positivity
+  have perm : (-1:ℚ)^j*(-1)^j=1 := by rw [←mul_pow];norm_num
+  have sign := dist_pol t x y
+  change (-1:ℚ)^j=_ at sign
+  rw [←sign]
+  change 0<(alpha k t/((k-t).factorial:ℚ)*(weight k t (t-j):ℚ))*(-1)^j
+  have val : ((k-t).choose j:ℚ)*((alpha k t/((k-t).factorial:ℚ)*(weight k t (t-j):ℚ))*(-1)^j)=alpha k t := by
+    field_simp [fn.ne']
+    linear_combination (alpha k t*(-1:ℚ)^j)*zz + (alpha k t*((k-t).factorial:ℚ))*perm
+  by_contra! no
+  have bad := mul_nonpos_of_nonneg_of_nonpos cp.le no
+  rw [val] at bad
+  exact (not_le_of_gt (alpha_pos _ _)) bad
 
-open scoped Classical in
-theorem every_component_even (a b : V→V) (aa : ∀v,a (a v)=v) (bb : ∀v,b (b v)=v)
-    (m : V→Bool) (w : Fiber a b m) (C : Parts a b) :
-    Even ((Finset.univ.filter fun v => (Quot.mk (incident a b) v=C) ∧ m v=true).card) := by
-  classical
-  let S := Finset.univ.filter (fun v : V => Quot.mk (incident a b) v=C)
-  let y := fun v => xor (w.val v) (m v)
-  have stableA : ∀v∈S,a v∈S := by
-    intro v hv
-    have e : (Quot.mk _ v : Parts a b)=Quot.mk _ (a v) := Quot.sound (Or.inl rfl)
-    simpa only [S,mem_filter,mem_univ,true_and,←e] using hv
-  have stableB : ∀v∈S,b v∈S := by
-    intro v hv
-    have e : (Quot.mk _ v : Parts a b)=Quot.mk _ (b v) := Quot.sound (Or.inr rfl)
-    simpa only [S,mem_filter,mem_univ,true_and,←e] using hv
-  have ax := split_half S a aa stableA w.val w.property.1
-  have bys := split_half S b bb stableB y w.property.2
-  have ev := equal_even S w.val y (by omega)
-  have e : (S.filter fun v => w.val v≠y v)=Finset.univ.filter (fun v => (Quot.mk (incident a b) v=C) ∧ m v=true) := by
-    ext v
-    cases x : w.val v <;> cases z : m v <;> simp [y,S,x,z]
-  rwa [e] at ev
-end MatchingRectangleFloor.Mismatch
-namespace MatchingRectangleFloor.BlockMasks
-open Finset
-variable {V C : Type} [Fintype V] [Fintype C] [DecidableEq V] [DecidableEq C]
-abbrev Rest (q : V→C) (r : C→V) := {v : V // v≠r (q v)}
-def observed (q : V→C) (m : V→Bool) (c : C) := univ.filter (fun v => q v=c ∧ m v=true)
-def Balanced (q : V→C) (m : V→Bool) := ∀c,Even (observed q m c).card
-def put (q : V→C) (r : C→V) (x : Rest q r→Bool) (y : C→Bool) (v : V) :=
-  if h : v=r (q v) then y (q v) else x ⟨v,h⟩
-def keep (q : V→C) (r : C→V) (m : V→Bool) : Rest q r→Bool := fun v => m v
-
-theorem restore (q : V→C) (r : C→V) (m : V→Bool) : put q r (keep q r m) (fun c=>m (r c))=m := by
-  funext v
-  by_cases e : v=r (q v)
-  · simp only [put,dif_pos e];exact congrArg m e.symm
-  · simp [put,e,keep]
-
-theorem keep_put (q : V→C) (r : C→V) (x : Rest q r→Bool) (y : C→Bool) : keep q r (put q r x y)=x := by
-  funext v
-  simp [keep,put,v.property]
-
-theorem rep_put (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c)
-    (x : Rest q r→Bool) (y : C→Bool) (c : C) : put q r x y (r c)=y c := by
-  have atRep : r c=r (q (r c)) := congrArg r (sec c).symm
-  unfold put
-  split
-  · rw [sec]
-  · contradiction
-
-def fullEquiv (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c) :
-    ((Rest q r→Bool) × (C→Bool)) ≃ (V→Bool) where
-  toFun z := put q r z.1 z.2
-  invFun m := (keep q r m,fun c=>m (r c))
-  left_inv z := Prod.ext (keep_put _ _ _ _) (funext (rep_put q r sec _ _))
-  right_inv m := restore q r m
-
-theorem block_count (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c)
-    (x : Rest q r→Bool) (y : C→Bool) (c : C) :
-    (observed q (put q r x y) c).card =
-    (observed q (put q r x (fun _=>false)) c).card+(if y c then 1 else 0) := by
-  let base := observed q (put q r x (fun _=>false)) c
-  have missing : r c∉base := by simp [base,observed,rep_put q r sec]
-  have e : observed q (put q r x y) c=if y c then insert (r c) base else base := by
-    ext v
-    by_cases cl : q v=c
-    · by_cases rep : v=r c
-      · subst v;cases b : y c <;> simp [base,observed,sec,rep_put q r sec,b]
-      · have far : v≠r (q v) := by simpa only [cl] using rep
-        cases b : y c <;> simp [base,observed,cl,put,far,rep,b]
-    · have far : v≠r c := fun e => cl ((congrArg q e).trans (sec c))
-      cases b : y c <;> simp [base,observed,cl,far,b]
-  rw [e]
-  cases b : y c <;> simp [b,missing,base]
-
-def correct (q : V→C) (r : C→V) (x : Rest q r→Bool) (c : C) :=
-  decide ((observed q (put q r x (fun _=>false)) c).card % 2 = 1)
-
-theorem balanced_iff (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c)
-    (x : Rest q r→Bool) (y : C→Bool) : Balanced q (put q r x y) ↔ y=correct q r x := by
+theorem max_physical (t k : ℕ) (ht : 2*(t+1)≤k) (hk : Fintype.card V=k)
+    (q r : Fin (t+1)×Bool ↪ V) (s : (Cube (t+1)×Cube (t+1))→ℚ)
+    (hs : Signs s) (balanced : (∑x,s x)=0) :
+    (∑p : Equiv.Perm V,(observed k (t+1) q r s p)^2)≤
+      ∑p : Equiv.Perm V,(observed k (t+1) q r (checker (t+1)) p)^2 ∧
+    ((∑p : Equiv.Perm V,(observed k (t+1) q r s p)^2)=
+      ∑p : Equiv.Perm V,(observed k (t+1) q r (checker (t+1)) p)^2 →
+       s=checker (t+1) ∨ s=fun x => -checker (t+1) x) := by
+  let n := t+1
+  have row (x : Cube n) : (∑y,gram k n x y) = ∑i∈range (n+1),(n.choose i:ℚ)*profile k n (n-i) :=
+    distances n x (fun i => profile k n (n-i))
+  let a := ∑i∈range (n+1),(n.choose i:ℚ)*profile k n (n-i)
+  have grid (x : Cube n×Cube n) : (∑y,gridQ k n x y)=a*a := by
+    simp only [Fintype.sum_prod_type,gridQ,←mul_sum,row,←sum_mul,a]
+  have sym (x y : Cube n×Cube n) : gridQ k n x y=gridQ k n y x := by
+    exact congrArg₂ (·*·) (gram_symm k n _ _) (gram_symm k n _ _)
+  have signs : Signs (checker n) := by
+    intro x; rcases cube_sign n x.1 with a|a <;> rcases cube_sign n x.2 with b|b <;> simp [checker,a,b]
+  have plus : (∑x : Cube n,pol n x)=0 := by
+    change (∑x : Bool × Cube t,pol (t+1) x)=0
+    simp [Fintype.sum_prod_type,Fintype.sum_bool,pol,sum_neg_distrib]
+  have mean : (∑x,checker n x)=0 := by simp only [Fintype.sum_prod_type,checker,←mul_sum,plus,mul_zero,sum_const_zero]
+  have pos (x y : Cube n×Cube n) : 0<gridQ k n x y*checker n x*checker n y := by
+    have p := mul_pos (gram_signed_pos k n ht x.1 y.1) (gram_signed_pos k n ht x.2 y.2)
+    simpa only [gridQ,checker,mul_assoc,mul_comm,mul_left_comm] using p
+  have m := half_maximal (gridQ k n) s (checker n) hs signs pos (a*a) grid sym balanced mean
+  have left := covariance k n ht hk q r s
+  have right := covariance k n ht hk q r (checker n)
+  have dp := dimension_pos ht
+  have np : (0:ℚ)<Fintype.card (Equiv.Perm V) := by exact_mod_cast Fintype.card_pos
   constructor
-  · intro h
-    funext c
-    have e := h c
-    rw [block_count q r sec,Nat.even_iff] at e
-    unfold correct
-    cases b : y c <;> simp [b] at e ⊢ <;> omega
-  · rintro rfl c
-    rw [block_count q r sec,Nat.even_iff]
-    unfold correct
-    split_ifs <;> simp_all <;> omega
-
-def evenEquiv (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c) :
-    (Rest q r→Bool) ≃ {m : V→Bool // Balanced q m} where
-  toFun x := ⟨put q r x (correct q r x),(balanced_iff q r sec _ _).mpr rfl⟩
-  invFun m := keep q r m.val
-  left_inv x := keep_put _ _ _ _
-  right_inv m := by
-    apply Subtype.ext
-    have b : Balanced q (put q r (keep q r m.val) (fun c=>m.val (r c))) := by
-      rw [restore];exact m.property
-    have y := (balanced_iff q r sec _ _).mp b
-    change put q r (keep q r m.val) (correct q r (keep q r m.val))=m.val
-    rw [←y,restore]
-
-theorem exact_card (q : V→C) (r : C→V) (sec : ∀c,q (r c)=c) :
-    Nat.card {m : V→Bool // Balanced q m}*2^(Fintype.card C)=2^(Fintype.card V) := by
-  classical
-  have c := Nat.card_congr (fullEquiv q r sec)
-  rw [Nat.card_prod,Nat.card_eq_fintype_card (α:=C→Bool),Nat.card_eq_fintype_card (α:=V→Bool)] at c
-  rw [←Nat.card_congr (evenEquiv q r sec)]
-  simpa only [Fintype.card_fun,Fintype.card_bool] using c
-end MatchingRectangleFloor.BlockMasks
-namespace MatchingRectangleFloor.Mismatch
-open PerfectColor BlockMasks Finset
-variable {V I : Type} [Fintype I] [Fintype V] [DecidableEq V]
-def flipOf (e : I×Bool ≃ V) (v : V) : V := e ((e.symm v).1,!(e.symm v).2)
-theorem flipOf_twice (e : I×Bool ≃ V) (v : V) : flipOf e (flipOf e v)=v := by simp [flipOf]
-
-def sideBits (e : I×Bool ≃ V) : {x : V→Bool // Side (flipOf e) x} ≃ (I→Bool) where
-  toFun x i := x.val (e (i,false))
-  invFun f := ⟨fun v => xor (e.symm v).2 (f (e.symm v).1),by
-    intro v
-    simp only [flipOf,Equiv.symm_apply_apply]
-    cases (e.symm v).2 <;> cases f (e.symm v).1 <;> rfl⟩
-  left_inv x := by
-    apply Subtype.ext
-    funext v
-    obtain ⟨⟨i,b⟩,rfl⟩ := e.surjective v
-    change xor (e.symm (e (i,b))).2 (x.val (e ((e.symm (e (i,b))).1,false)))=x.val (e (i,b))
-    rw [Equiv.symm_apply_apply]
-    cases b
-    · simp
-    · have h := x.property (e (i,false))
-      simpa [flipOf] using h.symm
-  right_inv f := by funext i;simp
-
-theorem physical_side_count (q r : I×Bool ≃ V) :
-    Nat.card (Sides (flipOf q) (flipOf r))=2^Fintype.card V := by
-  classical
-  have z := Nat.card_congr ((sideBits q).prodCongr (sideBits r))
-  change Nat.card (Sides (flipOf q) (flipOf r))=Nat.card ((I→Bool)×(I→Bool)) at z
-  rw [z,←Fintype.card_congr q,Fintype.card_prod,Nat.card_prod]
-  simp only [Nat.card_eq_fintype_card,Fintype.card_fun,Fintype.card_bool,Nat.mul_two,pow_add]
-
-open scoped Classical in
-theorem exact_masks (a b : V→V) (aa : ∀v,a (a v)=v) (bb : ∀v,b (b v)=v)
-    (card : Nat.card (Sides a b)=2^Fintype.card V) (m : V→Bool) :
-    Nonempty (Fiber a b m) ↔ ∀C : Parts a b,Even (univ.filter fun v => Quot.mk (incident a b) v=C ∧ m v=true).card := by
-  classical
-  let q : V→Parts a b := Quot.mk _
-  let Z := {z : V→Bool // Balanced q z}
-  have sur : Function.Surjective q := fun C => Quot.inductionOn C (fun v => ⟨v,rfl⟩)
-  let r := fun C => (sur C).choose
-  have sec : ∀C,q (r C)=C := fun C => (sur C).choose_spec
-  letI : Fintype (Masks a b) := Fintype.ofFinite _
-  letI : Fintype Z := Fintype.ofFinite _
-  have right := BlockMasks.exact_card q r sec
-  have left := (masks_times_fibers a b).trans card
-  have cards : Fintype.card (Masks a b)=Fintype.card Z := by
-    rw [←Nat.card_eq_fintype_card,←Nat.card_eq_fintype_card]
-    exact Nat.eq_of_mul_eq_mul_right (show 0<2^Fintype.card (Parts a b) by positivity) (left.trans right.symm)
-  let inc : Masks a b→Z := fun z => ⟨z.val,every_component_even a b aa bb z.val z.property.some⟩
-  have inj : Function.Injective inc := fun i j e => Subtype.ext (congrArg (fun z : Z => z.val) e)
-  have bi : Function.Bijective inc := by
-    rw [Fintype.bijective_iff_injective_and_card];exact ⟨inj,cards⟩
-  constructor
-  · intro h;exact every_component_even a b aa bb m h.some
-  · intro h
-    obtain ⟨z,hz⟩ := bi.2 ⟨m,h⟩
-    have e : z.val=m := congrArg Subtype.val hz
-    rw [←e];exact z.property
-
-end MatchingRectangleFloor.Mismatch
-
-namespace MatchingRectangleFloor.Mismatch
-open PerfectColor Finset
-open scoped Classical
-variable {V I : Type} [Fintype I] [Fintype V] [DecidableEq V]
-theorem physical_mask_iff (q r : I×Bool ≃ V) (m : V→Bool) :
-    Nonempty (Fiber (flipOf q) (flipOf r) m) ↔
-      ∀ C : Parts (flipOf q) (flipOf r),Even (univ.filter fun v =>
-        Quot.mk (incident (flipOf q) (flipOf r)) v=C ∧ m v=true).card :=
-  exact_masks _ _ (flipOf_twice q) (flipOf_twice r) (physical_side_count q r) m
-end MatchingRectangleFloor.Mismatch
-namespace MatchingRectangleFloor.Mismatch
-open Finset PerfectColor BlockMasks
-open scoped Classical
-variable {V I : Type} [Fintype V] [Fintype I] [DecidableEq V]
-
-theorem sum_fibers (a b : V→V) (F : (V→Bool)→ℚ) :
-    (∑ z : Sides a b,F (encode z)) =
-    (2:ℚ)^Fintype.card (Parts a b) * ∑ m : Masks a b,F m.val := by
-  classical
-  letI (m : Masks a b) : Fintype (Fiber a b m.val) := Fintype.ofFinite _
-  have grow : (∑ z : Sides a b,F (encode z))=∑ s : Σm : Masks a b,Fiber a b m.val,F s.1.val :=
-    Fintype.sum_equiv (indexed a b) _ _ (fun _ => rfl)
-  rw [grow,Fintype.sum_sigma' (fun (m : Masks a b) (_ : Fiber a b m.val) => F m.val),mul_sum]
-  apply sum_congr rfl
-  intro m _
-  have cap := fiber_card m.property.some
-  rw [Nat.card_eq_fintype_card] at cap
-  simp [cap,nsmul_eq_mul]
-
-theorem physical_filter (q r : I×Bool ≃ V) (F : (V→Bool)→ℚ) :
-    (∑ z : Sides (flipOf q) (flipOf r),F (encode z)) =
-      (2:ℚ)^Fintype.card (Parts (flipOf q) (flipOf r)) *
-      ∑ m : V→Bool,if Balanced (Quot.mk (incident (flipOf q) (flipOf r))) m then F m else 0 := by
-  classical
-  rw [sum_fibers]
-  congr 1
-  let T := univ.filter (fun m : V→Bool => Nonempty (Fiber (flipOf q) (flipOf r) m))
-  have z : (∑ m : Masks (flipOf q) (flipOf r),F m.val)=∑ m∈T,F m := by
-    let e : Masks (flipOf q) (flipOf r) ≃ ↥T := {
-      toFun := fun m => ⟨m.val,mem_filter.mpr ⟨mem_univ _,m.property⟩⟩
-      invFun := fun m => ⟨m.val,(mem_filter.mp m.property).2⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-    rw [←sum_attach T]
-    exact Fintype.sum_equiv e _ _ (fun _ => rfl)
-  rw [z]
-  simp only [T,sum_filter]
-  apply sum_congr rfl
-  intro m _
-  have equiv : Nonempty (Fiber (flipOf q) (flipOf r) m) ↔ Balanced (Quot.mk (incident (flipOf q) (flipOf r))) m :=
-    physical_mask_iff q r m
-  by_cases h : Balanced (Quot.mk (incident (flipOf q) (flipOf r))) m
-  · simp only [if_pos h,if_pos (equiv.mpr h)]
-  · simp only [if_neg h,if_neg (mt equiv.mp h)]
-
-variable {C : Type} [Fintype C] [DecidableEq C]
-theorem expand {R : Type} [CommSemiring R] (S : Finset C) (f : C→R) :
-    (∑ D∈S.powerset,∏ c∈D,f c)=∏ c∈S,(1+f c) := by
-  classical
-  symm
-  first
-  | simpa [add_comm] using (Finset.prod_add f (fun _ => (1:R)) S)
-  | simpa [add_comm] using (Finset.prod_add (s:=S) f (fun _ => (1:R)))
-  | simpa [add_comm] using (Finset.prod_add (s:=S) (f:=f) (g:=fun _ => (1:R)))
-
-def character (q : V→C) (D : Finset C) (m : V→Bool) : ℚ :=
-  ∏ c∈D,(-1:ℚ)^(observed q m c).card
-
-theorem complete_character (q : V→C) (m : V→Bool) :
-    (∑ D : Finset C,character q D m)=if Balanced q m then (2:ℚ)^(Fintype.card C) else 0 := by
-  classical
-  have expand' := expand (univ : Finset C) (fun c => (-1:ℚ)^(observed q m c).card)
-  simp only [powerset_univ] at expand'
-  unfold character
-  rw [expand']
-  by_cases h : Balanced q m
-  · rw [if_pos h]
-    have one (c : C) : (-1:ℚ)^(observed q m c).card=1 := by
-      obtain ⟨z,hz⟩ := h c
-      rw [hz,←Nat.two_mul,pow_mul];norm_num
-    simp [one] <;> norm_num
-  · rw [if_neg h]
-    obtain ⟨c,hc⟩ := Classical.not_forall.mp h
-    apply prod_eq_zero (mem_univ c)
-    have rem : (observed q m c).card = 2*((observed q m c).card/2)+1 := by
-      rw [Nat.even_iff] at hc;omega
-    nth_rw 1 [rem]
-    rw [pow_succ,pow_mul];norm_num
-
-/-- Unrestricted signed-mask transform of the physical sum over the two independent
-transversal choices. D ranges over unions of entire matching components. -/
-theorem walsh_physical (q r : I×Bool ≃ V) (F : (V→Bool)→ℚ) :
-    (∑ z : Sides (flipOf q) (flipOf r),F (encode z)) =
-    ∑ D : Finset (Parts (flipOf q) (flipOf r)),∑ m : V→Bool,
-      character (Quot.mk (incident (flipOf q) (flipOf r))) D m * F m := by
-  classical
-  let tag := Quot.mk (incident (flipOf q) (flipOf r))
-  rw [physical_filter,mul_sum,sum_comm]
-  apply sum_congr rfl
-  intro m _
-  rw [←sum_mul,complete_character]
-  split_ifs <;> simp
-end MatchingRectangleFloor.Mismatch
-
+  · apply le_of_mul_le_mul_left (a:=dimension k n) _ dp
+    rw [left,right]
+    exact mul_le_mul_of_nonneg_left m.1 np.le
+  · intro eq
+    apply m.2
+    apply mul_left_cancel₀ np.ne'
+    rw [←left,←right,eq]
+end MatchingRectangleFloor.PhysicalHalf
 namespace MatchingRectangleFloor.EvenRadial
 open Finset
 
@@ -4212,435 +3948,406 @@ theorem full_odd (t w u : ℕ) (hw : w≤2*t) (hd : t-w+(w-t)=2*u+1) :
     rw [negative_majority,show t=a+(2*u+1) by dsimp [a];omega]
     exact odd_transform a u (by norm_num : (-1:ℚ)^2=1)
 end MatchingRectangleFloor.EvenRadial
-namespace MatchingRectangleFloor.Mismatch
-open Finset PerfectColor BlockMasks EvenRadial Polynomial
-open scoped Classical
-variable {V K : Type} [Fintype V] [Fintype K] [DecidableEq V] [DecidableEq K]
 
-def support (m : V→Bool) := univ.filter (fun v => m v=true)
-def maskEquiv : (V→Bool) ≃ Finset V where
-  toFun := support
-  invFun S := fun v => decide (v∈S)
-  left_inv m := by funext v;simp [support]
-  right_inv S := by ext v;simp [support]
+namespace MatchingRectangleFloor.WalshCube
+open Finset EvenRadial
+def sweep : List Bool → (ℕ→ℚ) → ℕ → ℚ
+  | [],f,r => f r
+  | b::s,f,r => sweep s f r+(if b then -1 else 1)*sweep s f (r+1)
 
-def region (q : V→K) (D : Finset K) := univ.filter (fun v => q v∈D)
-def spin (q : V→K) (D : Finset K) (v : V) : ℚ := if q v∈D then -1 else 1
+def left : List Bool → ℕ
+  | [] => 0
+  | b::s => left s + if b then 0 else 1
 
-theorem spin_product (q : V→K) (D : Finset K) (m : V→Bool) :
-    character q D m=∏ v∈support m,spin q D v := by
-  classical
-  have point (c : K) : (-1:ℚ)^(observed q m c).card =
-      ∏ v : V,if q v=c ∧ m v=true then (-1:ℚ) else 1 := by rw [←prod_filter];simp [observed]
-  simp only [character,point]
-  rw [prod_comm]
-  unfold support
-  rw [prod_filter]
-  apply prod_congr rfl
-  intro v _
-  cases b : m v <;> simp [b,spin,eq_comm]
+theorem congr_range (s : List Bool) (f g : ℕ→ℚ) (r : ℕ)
+    (eq : ∀ i, r ≤ i → i ≤ r+s.length → f i=g i) : sweep s f r=sweep s g r := by
+  induction s generalizing r with
+  | nil => exact eq r (by omega) (by simp)
+  | cons b s ih =>
+    simp only [List.length_cons] at eq
+    simp only [sweep]
+    rw [ih r (fun i a h => eq i a (by omega)),ih (r+1) (fun i a h => eq i (by omega) (by omega))]
 
-noncomputable def markPoly (q : V→K) (D : Finset K) : Poly := ∑ m : V→Bool,C (character q D m)*X^(support m).card
+theorem difference (s : List Bool) (f : ℕ→ℚ) (r : ℕ) :
+    sweep s (fun j => f j-f (j+1)) r=sweep s f r-sweep s f (r+1) := by
+  induction s generalizing r with
+  | nil => rfl
+  | cons b s ih => simp only [sweep,ih];ring
 
-theorem physical_product (q : V→K) (D : Finset K) :
-    markPoly q D=((1:Poly)-X)^(region q D).card*(1+X)^(Fintype.card V-(region q D).card) := by
-  classical
-  have marked : markPoly q D = ∑ S : Finset V,∏v∈S,(Polynomial.C (spin q D v)*X:Poly) := by
-    apply Fintype.sum_equiv maskEquiv
-    intro m
-    change C (character q D m)*X^(support m).card=∏v∈support m,(C (spin q D v)*X:Poly)
-    rw [spin_product,map_prod,prod_mul_distrib,prod_const]
-  rw [marked]
-  have e := expand (univ : Finset V) (fun v => (C (spin q D v)*X:Poly))
-  simp only [powerset_univ] at e
-  rw [e]
-  let S := region q D
-  have dual : Sᶜ.card=Fintype.card V-S.card := card_compl S
-  have yes (v : V) (h : v∈S) : (1+C (spin q D v)*X:Poly)=1-X := by
-    have inD := (mem_filter.mp h).2
-    simp [spin,inD,sub_eq_add_neg]
-  have no (v : V) (h : v∈Sᶜ) : (1+C (spin q D v)*X:Poly)=1+X := by
-    have out : q v∉D := by simpa [S,region] using h
-    simp [spin,out]
-  rw [←Finset.prod_mul_prod_compl S (fun v => (1+C (spin q D v)*X:Poly)),
-    prod_congr rfl yes,prod_congr rfl no,prod_const,prod_const,dual]
+theorem reduce (s : List Bool) (d r : ℕ) :
+    sweep s (kernel (d+s.length+r)) r =
+      sweep (List.replicate (left s) false) (kernel (d+left s+r)) r := by
+  induction s generalizing d r with
+  | nil => rfl
+  | cons b s ih =>
+    cases b
+    · simp only [sweep,left,Bool.false_eq_true,if_false,List.length_cons,List.replicate_succ]
+      change sweep s (kernel (d+(s.length+1)+r)) r+1*sweep s (kernel (d+(s.length+1)+r)) (r+1)=
+        sweep (List.replicate (left s) false) (kernel (d+(left s+1)+r)) r+
+        1*sweep (List.replicate (left s) false) (kernel (d+(left s+1)+r)) (r+1)
+      have a := ih (d+1) r
+      have z := ih d (r+1)
+      simpa only [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using congrArg₂ (fun x y : ℚ => x+1*y) a z
+    · simp only [sweep,left,if_true,Nat.add_zero,List.length_cons]
+      rw [neg_one_mul,←sub_eq_add_neg,←difference]
+      exact (congr_range s _ _ r (fun i _ h => by
+        rw [show d+(s.length+1)+r=(d+s.length+r)+1 by omega]
+        exact kernel_contract _ _ (by omega))).trans (ih d r)
 
-def radialMask (t k : ℕ) := if k%2=0 ∧ k≤2*t then kernel t (k/2) else 0
+theorem binomial (m : ℕ) (f : ℕ→ℚ) (r : ℕ) :
+    sweep (List.replicate m false) f r=∑i∈range (m+1),(m.choose i:ℚ)*f (r+i) := by
+  induction m generalizing r with
+  | zero => simp [sweep]
+  | succ m ih =>
+    rw [List.replicate_succ,sweep,ih,ih,MatchingRectangleFloor.Alternating.mass_step]
+    simp only [Bool.false_eq_true,if_false,one_mul,mul_add,sum_add_distrib]
+    simp only [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm]
 
-theorem integral_mono (t k : ℕ) (c : ℚ) : integral t (C c*X^k)=c*radialMask t k := by
-  classical
-  unfold integral radialMask
-  simp only [coeff_C_mul_X_pow]
-  by_cases good : k%2=0 ∧ k≤2*t
-  · rw [if_pos good,sum_eq_single (k/2)]
-    · have eq : 2*(k/2)=k := by omega
-      simp [eq,mul_comm]
-    · intro u _ ne
-      simp [show 2*u≠k by omega,show k≠2*u by omega]
-    · simp [mem_range,show k/2<t+1 by omega]
-  · rw [if_neg good,mul_zero]
-    apply sum_eq_zero
-    intro u hu
-    have := mem_range.mp hu
-    simp [show 2*u≠k by omega,show k≠2*u by omega]
-
-theorem integral_sum {J : Type} (S : Finset J) (P : J→Poly) (t : ℕ) :
-    integral t (∑ j∈S,P j)=∑ j∈S,integral t (P j) := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp [integral]
-  | insert j S hj ih =>
-    rw [sum_insert hj,sum_insert hj,←ih]
-    simp only [integral,coeff_add,mul_add,sum_add_distrib]
-
-theorem region_kernel (q : V→K) (D : Finset K) (t : ℕ) :
-    (∑ m : V→Bool,character q D m*radialMask t (support m).card) =
-    integral t (((1:Poly)-X)^(region q D).card*(1+X)^(Fintype.card V-(region q D).card)) := by
-  rw [←physical_product,markPoly,integral_sum]
-  simp only [integral_mono]
-end MatchingRectangleFloor.Mismatch
-namespace MatchingRectangleFloor.EvenPhysical
-open Finset Values LayerOrbit Alternating HarmonicLayers Mismatch EvenRadial
-variable {V : Type} [Fintype V] [DecidableEq V]
-
-noncomputable def paints (t : ℕ) (q : Fin t×Bool ≃ V) : Cube t ≃ {z : V→Bool // Side (flipOf q) z} where
-  toFun x := ⟨paint q x,paint_flips q x⟩
-  invFun g := unpaint q g.val
-  left_inv x := recover q x
-  right_inv z := Subtype.ext (represent q z.val z.property)
-
-noncomputable def fullCube (t : ℕ) (q r : Fin t×Bool ≃ V) := ∑ x : Cube t,∑ y : Cube t,
-  matrix (profile (2*t) t) (point t q.toEmbedding x).val (point t r.toEmbedding y).val
-
-theorem mismatch_card (A B : Finset V) (t : ℕ) (ha : A.card=t) (hb : B.card=t) :
-    (support (fun v => xor (decide (v∈A)) (decide (v∈B)))).card=2*(t-(A∩B).card) := by
-  classical
-  have sets : support (fun v => xor (decide (v∈A)) (decide (v∈B)))=(A\B)∪(B\A) := by
-    ext v
-    by_cases x : v∈A <;> by_cases y : v∈B <;> simp [support,x,y]
-  have dis : Disjoint (A\B) (B\A) := by
-    apply disjoint_left.mpr
-    intro v h k
-    exact (mem_sdiff.mp h).2 (mem_sdiff.mp k).1
-  rw [sets,card_union_of_disjoint dis]
-  have one := card_sdiff_add_card_inter A B
-  have two := card_sdiff_add_card_inter B A
-  rw [inter_comm B A] at two
-  omega
-
-theorem profile_radial (t r : ℕ) (h : r≤t) : profile (2*t) t (t-r)=kernel t r := by
-  have w := cancel_weight (2*t) t (t-r) (by omega) (by omega)
-  rw [show 2*t-t=t by omega,show t-(t-r)=r by omega] at w
-  have z : (t.choose r:ℚ)*(weight (2*t) t (t-r):ℚ)=(-1:ℚ)^r*(t.factorial:ℚ) := by exact_mod_cast w
-  have ch : (t.choose r:ℚ)≠0 := by exact_mod_cast (Nat.choose_pos h).ne'
-  simp only [profile,alpha,kernel,Nat.sub_self,Nat.zero_add,Nat.cast_one,show 2*t-t=t by omega,Nat.cast_add]
-  field_simp [ch,Nat.factorial_ne_zero]
-  linear_combination z
-
-theorem cell_radial (t : ℕ) (q r : Fin t×Bool ≃ V) (x y : Cube t) :
-    matrix (profile (2*t) t) (point t q.toEmbedding x).val (point t r.toEmbedding y).val =
-      radialMask t (support (encode (paints t q x,paints t r y))).card := by
-  let A := vertices t q.toEmbedding x
-  let B := vertices t r.toEmbedding y
-  have l := mismatch_card A B t (vertices_card t _ _) (vertices_card t _ _)
-  let k := (A∩B).card
-  have small : k≤t := (card_le_card (inter_subset_left (s₁:=A) (s₂:=B))).trans_eq (vertices_card _ _ _)
-  change profile (2*t) t k = radialMask t (support (fun v => xor (decide (v∈A)) (decide (v∈B)))).card
-  rw [l]
-  change _=radialMask t (2*(t-k))
-  rw [show k=t-(t-k) by omega,profile_radial t (t-k) (by omega)]
-  unfold radialMask
-  split_ifs with e
-  · congr 1;omega
-  · omega
-
-open scoped Classical in
-/-- The unweighted full-cube term in the physical score is exactly a sum of
-rational transforms indexed by unions of alternating components. -/
-theorem full_walsh (t : ℕ) (q r : Fin t×Bool ≃ V) :
-    let tag := Quot.mk (PerfectColor.incident (flipOf q) (flipOf r))
-    fullCube t q r = ∑ D : Finset (PerfectColor.Parts (flipOf q) (flipOf r)),
-      integral t (((1:Poly)-Polynomial.X)^(region tag D).card*
-        (1+Polynomial.X)^(Fintype.card V-(region tag D).card)) := by
-  classical
-  let F := fun m : V→Bool => radialMask t (support m).card
-  have e : fullCube t q r=∑ z : Sides (flipOf q) (flipOf r),F (encode z) := by
-    calc
-      _ = ∑ z : Cube t × Cube t,matrix (profile (2*t) t) (point t q.toEmbedding z.1).val (point t r.toEmbedding z.2).val := by simp [fullCube,Fintype.sum_prod_type]
-      _ = _ := Fintype.sum_equiv ((paints t q).prodCongr (paints t r)) _ _ (fun z => cell_radial t q r z.1 z.2)
-  rw [e,walsh_physical]
+theorem central (s : List Bool) :
+    sweep s (kernel s.length) 0=(∑j∈range (left s+1),(-1:ℚ)^j)/((left s:ℚ)+1) := by
+  have a := reduce s 0 0
+  simp only [zero_add,add_zero] at a
+  rw [a,binomial,Finset.sum_div]
   apply sum_congr rfl
-  intro D _
-  exact region_kernel _ D t
+  intro i hi
+  have pos : (0:ℚ)<(left s).choose i := by exact_mod_cast Nat.choose_pos (by have := mem_range.mp hi;omega)
+  simp only [zero_add,kernel]
+  field_simp
 
-theorem bound_transform (t w : ℕ) (h : w≤2*t) :
-    |integral t (((1:Poly)-Polynomial.X)^w*(1+Polynomial.X)^(2*t-w))|≤1 := by
-  let d := t-w+(w-t)
-  let u := d/2
-  by_cases e : d=2*u
-  · have r := full_even t w u h e
-    by_cases z : u=0
-    · rw [z] at r
-      norm_num at r
-      rw [r];norm_num
-    · have hu : (1:ℚ)≤u := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr z
-      have factor : 1≤ |1-(2*(u:ℚ))^2| := by rw [abs_of_nonpos (by nlinarith only [hu,sq_nonneg ((u:ℚ)-1)])];nlinarith only [hu,sq_nonneg ((u:ℚ)-1)]
-      have a := congrArg abs r
-      rw [abs_mul,abs_one] at a
-      have y := mul_le_mul_of_nonneg_right factor (abs_nonneg (integral t (((1:Poly)-Polynomial.X)^w*(1+Polynomial.X)^(2*t-w))))
-      nlinarith only [a,y]
-  · have odd : d=2*u+1 := by dsimp [u] at e ⊢;omega
-    rw [full_odd t w u h odd];norm_num
+def character : (s : List Bool) → MatchingRectangleFloor.Alternating.Cube s.length → ℚ
+  | [],_ => 1
+  | b::s,x => (if b && x.1 then -1 else 1)*character s x.2
 
-theorem full_cube_bound (t : ℕ) (q r : Fin t×Bool ≃ V) :
-    |fullCube t q r| ≤ (2:ℚ)^Fintype.card (PerfectColor.Parts (flipOf q) (flipOf r)) := by
-  classical
-  have n : Fintype.card V=2*t := by simpa [Nat.mul_comm] using (Fintype.card_congr q).symm
-  rw [full_walsh]
-  apply le_trans (Finset.abs_sum_le_sum_abs _ _)
-  let tag := Quot.mk (PerfectColor.incident (flipOf q) (flipOf r))
-  calc
-    _ ≤ ∑ _ : Finset (PerfectColor.Parts (flipOf q) (flipOf r)),(1:ℚ) := by
-      apply sum_le_sum
-      intro D _
-      rw [n]
-      exact bound_transform t (region tag D).card ((card_le_univ _).trans_eq n)
-    _ = _ := by simp
-end MatchingRectangleFloor.EvenPhysical
-namespace MatchingRectangleFloor.GroundPhase
-open Finset Mismatch EvenRadial EvenPhysical
-open scoped Classical
-variable {V : Type} [Fintype V] [DecidableEq V]
-def bit (a b : Bool) : ℚ := if a && b then -1 else 1
-def ch (a b : V→Bool) : ℚ := ∏v,bit (a v) (b v)
-def add (a b : V→Bool) := fun v => xor (a v) (b v)
-theorem bit_sym (x y : Bool) : bit x y=bit y x := by cases x <;> cases y <;> rfl
-theorem bit_mul (x y z : Bool) : bit (xor x y) z=bit x z*bit y z := by
-  cases x <;> cases y <;> cases z <;> norm_num [bit]
-theorem sw (a b : V→Bool) : ch a b=ch b a := by unfold ch;simp only [bit_sym]
-theorem linear (a b c : V→Bool) : ch (add a b) c=ch a c*ch b c := by
-  simp only [ch,add,bit_mul,prod_mul_distrib]
-theorem linear_right (a b c : V→Bool) : ch a (add b c)=ch a b*ch a c := by
-  rw [sw a _,linear,sw b a,sw c a]
+open MatchingRectangleFloor.Alternating
 
-theorem filter_ch (a b : V→Bool) : ch a b=∏v∈support a,bit true (b v) := by
-  classical
-  unfold ch support
-  rw [prod_filter]
-  apply prod_congr rfl
-  intro v _;cases h : a v <;> simp [h,bit]
+theorem cube_transform (s : List Bool) (f : ℕ→ℚ) (r : ℕ) (x : Cube s.length) :
+    (∑y : Cube s.length,character s y*f (r+dist s.length x y))=character s x*sweep s f r := by
+  induction s generalizing r with
+  | nil => simp [Cube,Alternating.dist,character,sweep]
+  | cons b s ih =>
+    change (∑y : Bool × Cube s.length,_)=_
+    rw [Fintype.sum_prod_type,Fintype.sum_bool]
+    simp only [character,List.length_cons,Alternating.dist,sweep]
+    have add (y : Cube s.length) : r+(Alternating.dist s.length x.2 y+1)=r+1+Alternating.dist s.length x.2 y := by omega
+    cases h : x.1 <;> cases b <;>
+      simp only [h,Bool.false_eq_true,Bool.true_eq_false,if_true,if_false,Bool.and_false,Bool.false_and,
+        Bool.true_and,Bool.and_true,one_mul,neg_one_mul,neg_mul,sum_neg_distrib,add_zero,add,ih] <;> ring
 
-open scoped Classical in
-theorem orth (m n : V→Bool) :
-    (∑d : V→Bool,ch d m*ch d n)=if m=n then (2:ℚ)^Fintype.card V else 0 := by
-  classical
-  let h := fun v => bit true (m v)*bit true (n v)
-  have row (d : V→Bool) : ch d m*ch d n=∏v∈support d,h v := by simp only [filter_ch,h,prod_mul_distrib]
-  rw [sum_congr rfl (fun d _ => row d)]
-  have masks : (∑d : V→Bool,∏v∈support d,h v)=∑D : Finset V,∏v∈D,h v :=
-    Fintype.sum_equiv maskEquiv _ _ (fun _ => rfl)
-  rw [masks]
-  have all := expand (univ : Finset V) h
-  simp only [powerset_univ] at all
-  rw [all]
-  by_cases same : m=n
-  · subst n
-    have unit (v) : h v=1 := by cases h' : m v <;> simp [h,h',bit]
-    norm_num [unit]
-  · rw [if_neg same]
-    obtain ⟨v,ne⟩ : ∃v,m v≠n v := by by_contra! no;exact same (funext no)
-    apply prod_eq_zero (mem_univ v)
-    cases m' : m v <;> cases n' : n v <;> simp_all [bit,h]
+theorem diagonalize (s : List Bool) (x : Cube s.length) :
+    (∑y : Cube s.length,character s y*kernel s.length (dist s.length x y))=
+      character s x*((∑j∈range (left s+1),(-1:ℚ)^j)/((left s:ℚ)+1)) := by
+  simpa only [zero_add,central] using cube_transform s (kernel s.length) 0 x
+end MatchingRectangleFloor.WalshCube
+namespace MatchingRectangleFloor.WalshFrame
+open Finset Alternating WalshCube EvenRadial
 
-theorem signs (d m : V→Bool) : |ch d m|=1 := by
-  rw [ch,Finset.abs_prod]
-  have val (v) : |bit (d v) (m v)|=1 := by cases d v <;> cases m v <;> norm_num [bit]
-  simp [val]
+def chi : (n : ℕ) → Cube n → Cube n → ℚ
+  | 0,_,_ => 1
+  | n+1,a,x => (if a.1 && x.1 then -1 else 1)*chi n a.2 x.2
+
+def gap : (n : ℕ) → Cube n → ℕ
+  | 0,_ => 0
+  | n+1,a => gap n a.2+if a.1 then 0 else 1
+def make : (s : List Bool) → Cube s.length
+  | [] => ()
+  | b::s => (b,make s)
+
+theorem surj (n : ℕ) (a : Cube n) : ∃ s,(⟨s.length,make s⟩ : Sigma Cube)=⟨n,a⟩ := by
+  induction n with
+  | zero => exact ⟨[],rfl⟩
+  | succ n ih =>
+    obtain ⟨s,h⟩ := ih a.2
+    let cons : Sigma Cube → Sigma Cube := fun z => ⟨z.1+1,(a.1,z.2)⟩
+    exact ⟨a.1::s,congrArg cons h⟩
+
+theorem at_make (s : List Bool) (x : Cube s.length) : chi s.length (make s) x=character s x := by
+  induction s with
+  | nil => rfl
+  | cons b s ih => exact congrArg (fun y : ℚ => (if b && x.1 then -1 else 1)*y) (ih x.2)
+
+theorem gap_make (s : List Bool) : gap s.length (make s)=left s := by
+  induction s with
+  | nil => rfl
+  | cons b s ih => change gap s.length (make s)+(if b then 0 else 1)=left s+_;rw [ih]
+
+def eig (m : ℕ) : ℚ := (∑i∈range (m+1),(-1:ℚ)^i)/((m:ℚ)+1)
+def cell (n : ℕ) (x y : Cube n) := kernel n (Alternating.dist n x y)
+
+theorem diag (n : ℕ) (a x : Cube n) :
+    (∑y : Cube n,chi n a y*cell n x y)=chi n a x*eig (gap n a) := by
+  let prop := fun z : Sigma Cube => ∀w : Cube z.1,(∑y : Cube z.1,chi z.1 z.2 y*cell z.1 w y)=chi z.1 z.2 w*eig (gap z.1 z.2)
+  have all (s : List Bool) : prop ⟨s.length,make s⟩ := by
+    intro w
+    change (∑y : Cube s.length,chi s.length (make s) y*cell s.length w y)=chi s.length (make s) w*eig (gap s.length (make s))
+    simpa only [at_make,gap_make,cell,eig] using diagonalize s w
+  obtain ⟨s,h⟩ := surj n a
+  have h' : prop ⟨n,a⟩ := Eq.mp (congrArg prop h) (all s)
+  exact h' x
 
 open scoped Classical in
-theorem inverse (F : (V→Bool)→ℚ) (m : V→Bool) :
-    (∑d : V→Bool,(∑n : V→Bool,ch d n*F n)*ch d m)=2^Fintype.card V*F m := by
+theorem orth (n : ℕ) (x y : Cube n) :
+    (∑a : Cube n,chi n a x*chi n a y) = if x=y then (2:ℚ)^n else 0 := by
+  classical
+  induction n with
+  | zero => simp [Cube,chi]
+  | succ n ih =>
+    rcases x with ⟨b,x⟩;rcases y with ⟨d,y⟩
+    change (∑a : Bool × Cube n,chi (n+1) a (b,x)*chi (n+1) a (d,y))=_
+    rw [Fintype.sum_prod_type,Fintype.sum_bool]
+    cases b <;> cases d <;>
+      simp [chi,ih,Prod.mk.injEq,neg_mul,mul_neg,sum_neg_distrib,pow_succ] <;>
+      (try split_ifs) <;> ring
+
+theorem phase (n : ℕ) (a x : Cube n) : chi n a x=1 ∨ chi n a x= -1 := by
+  induction n with
+  | zero => exact Or.inl rfl
+  | succ n ih => rcases ih a.2 x.2 with h|h <;> cases b : (a.1 && x.1) <;> simp [chi,h,b]
+
+theorem alt_sum (u : ℕ) : (∑i∈range (2*u),(-1:ℚ)^i)=0 := by
+  induction u with
+  | zero => simp
+  | succ u ih => rw [show 2*(u+1)=(2*u+1)+1 by omega,sum_range_succ,sum_range_succ,ih,pow_succ];ring
+
+theorem even_eig (u : ℕ) : eig (2*u)=1/((2*u:ℕ)+1:ℚ) := by
+  rw [eig,sum_range_succ,alt_sum,pow_mul];norm_num
+
+theorem odd_eig (u : ℕ) : eig (2*u+1)=0 := by
+  rw [eig,show 2*u+1+1=2*(u+1) by omega,alt_sum,zero_div]
+
+theorem price (m : ℕ) : 0≤eig m ∧ eig m≤1 ∧ (m≠0 → 3*eig m≤1) := by
+  let u := m/2
+  obtain e | e : m=2*u ∨ m=2*u+1 := by dsimp only [u];omega
+  · rw [e,even_eig]
+    have h : (0:ℚ)<(2*u:ℕ)+1 := by positivity
+    refine ⟨by positivity,(div_le_iff₀ h).mpr (by push_cast;linarith only [Nat.cast_nonneg (α:=ℚ) u]),?_⟩
+    intro non
+    have u1 : 1≤u := by omega
+    have z : (1:ℚ)≤u := by exact_mod_cast u1
+    rw [mul_one_div,div_le_iff₀ h]
+    push_cast;linarith
+  · simp [e,odd_eig]
+
+def top : (n : ℕ) → Cube n
+  | 0 => ()
+  | n+1 => (true,top n)
+theorem top_iff (n : ℕ) (a : Cube n) : gap n a=0 ↔ a=top n := by
+  induction n with
+  | zero => simp [gap,top,Cube]
+  | succ n ih =>
+    rcases a with ⟨b,a⟩
+    cases b <;> simp [gap,top,ih,Prod.mk.injEq]
+end MatchingRectangleFloor.WalshFrame
+namespace MatchingRectangleFloor.SpectralPrice
+open Finset
+variable {I J : Type} [Fintype I] [Fintype J]
+
+def coef (X : J→I→ℚ) (f : I→ℚ) (a : J) := ∑i,X a i*f i
+theorem inversion [DecidableEq I] (X : J→I→ℚ) (N : ℚ)
+    (orth : ∀i j,(∑a,X a i*X a j)=if i=j then N else 0)
+    (f : I→ℚ) (i : I) : (∑a,coef X f a*X a i)=N*f i := by
+  classical
+  unfold coef
   simp only [sum_mul]
   rw [sum_comm]
-  have point (n : V→Bool) : (∑d : V→Bool,ch d n*F n*ch d m)=(if n=m then (2:ℚ)^Fintype.card V else 0)*F n := by
-    rw [←orth,sum_mul]
+  have row (j : I) : (∑a,X a j*f j*X a i)=(if j=i then N else 0)*f j := by
+    rw [←orth]
+    simp only [sum_mul]
     apply sum_congr rfl
-    intro d _;ring
-  simp only [point,ite_mul,zero_mul,sum_ite_eq',mem_univ,ite_true]
+    intro a _;ring
+  simp only [row,ite_mul,zero_mul,Finset.sum_ite_eq',mem_univ,ite_true]
 
-theorem as_character (d m : V→Bool) : ch d m=character (id : V→V) (support d) m := by
-  rw [spin_product,sw,filter_ch]
-  apply prod_congr rfl
-  intro v _
-  cases h : d v <;> simp [support,spin,bit,h]
-
-theorem radial_bound (t : ℕ) (card : Fintype.card V=2*t) (d : V→Bool) :
-    |∑m : V→Bool,ch d m*radialMask t (support m).card|≤1 := by
-  simp only [as_character,region_kernel,card]
-  apply bound_transform
-  exact (card_le_univ _).trans_eq card
-
-/-- Exact transfer when the input phase is the product of two transversal characters. -/
-theorem weighted (t : ℕ) (a b : V→V) (L R : V→Bool) :
-    2^Fintype.card V*(∑z : Sides a b,ch L z.1.val*ch R z.2.val*radialMask t (support (encode z)).card) =
-      ∑d : V→Bool,(∑m : V→Bool,ch d m*radialMask t (support m).card)*
-        ((∑x : {s : V→Bool // Side a s},ch (add L d) x.val)*(∑y : {s : V→Bool // Side b s},ch (add R d) y.val)) := by
-  classical
-  let F := fun m : V→Bool => radialMask t (support m).card
-  let hat := fun d : V→Bool => ∑m : V→Bool,ch d m*F m
-  have price (z : Sides a b) : 2^Fintype.card V*(ch L z.1.val*ch R z.2.val*F (encode z))=
-      ∑d : V→Bool,hat d*(ch (add L d) z.1.val*ch (add R d) z.2.val) := by
-    have inv := inverse F (encode z)
-    change (∑d : V→Bool,hat d*ch d (add z.1.val z.2.val))=_ at inv
-    calc
-      _ = (ch L z.1.val*ch R z.2.val)*(2^Fintype.card V*F (encode z)) := by ring
-      _ = _ := by rw [←inv,mul_sum];apply sum_congr rfl;intro d _;rw [linear_right,linear,linear];ring
-  change 2^Fintype.card V*(∑z : Sides a b,ch L z.1.val*ch R z.2.val*F (encode z))=_
-  rw [mul_sum,sum_congr rfl (fun z _ => price z),sum_comm]
+theorem product (X : J→I→ℚ) (N : ℚ) [DecidableEq I]
+    (orth : ∀i j,(∑a,X a i*X a j)=if i=j then N else 0)
+    (f g : I→ℚ) : (∑a,coef X f a*coef X g a)=N*∑ i,f i*g i := by
+  have row (a) : coef X f a*coef X g a=∑i,(coef X f a*X a i)*g i := by
+    unfold coef;rw [mul_sum];apply sum_congr rfl;intro i _;ring
+  rw [sum_congr rfl (fun a _ => row a),sum_comm,mul_sum]
   apply sum_congr rfl
-  intro d _
-  rw [←mul_sum]
-  congr 1
-  simp only [Sides,Fintype.sum_prod_type,←mul_sum,←sum_mul]
-end MatchingRectangleFloor.GroundPhase
-namespace MatchingRectangleFloor.GroundPhase
-open Finset PerfectColor Mismatch EvenPhysical EvenRadial
-open scoped Classical
-variable {V I : Type} [Fintype V] [DecidableEq V] [Fintype I] [DecidableEq I]
+  intro i _
+  rw [←sum_mul,inversion X N orth]
+  ring
 
-def pairTerm (q : I×Bool≃V) (d : V→Bool) (i : I) (b : Bool) : ℚ :=
-  bit (d (q (i,true))) (!b)*bit (d (q (i,false))) b
+theorem price (X : J→I→ℚ) (N : ℚ) [DecidableEq I]
+    (orth : ∀i j,(∑a,X a i*X a j)=if i=j then N else 0)
+    (P : I→I→ℚ) (sym : ∀i j,P i j=P j i) (lam : J→ℚ)
+    (diag : ∀a i,(∑j,X a j*P i j)=lam a*X a i) (f : I→ℚ) :
+    (∑a,lam a*(coef X f a)^2)=N*∑i,∑j,P i j*f i*f j := by
+  let g := fun i => ∑j,P i j*f j
+  have step (a : J) : coef X g a=lam a*coef X f a := by
+    simp only [coef,g,mul_sum]
+    rw [sum_comm]
+    apply sum_congr rfl
+    intro j _
+    have part (i : I) : X a i*(P i j*f j)=(X a i*P j i)*f j := by rw [sym i j];ring
+    simp only [part,←sum_mul,diag];ring
+  have p := product X N orth f g
+  simp only [step] at p
+  have row (i : I) : f i*g i=∑j,P i j*f i*f j := by
+    simp only [g,mul_sum]
+    apply sum_congr rfl
+    intro j _;ring
+  simp only [row] at p
+  rw [←p]
+  apply sum_congr rfl
+  intro a _;ring
 
-theorem factor (q : I×Bool≃V) (d : V→Bool) (f : I→Bool) :
-    ch d ((sideBits q).symm f).val = ∏i,pairTerm q d i (f i) := by
-  let z := ((sideBits q).symm f).val
-  change (∏v,bit (d v) (z v))=_
+/-- Extract the top coefficient and the uniform residual spectral gap
+without introducing square roots. -/
+theorem gap_bound [DecidableEq J] (star : J) (lam F : J→ℚ)
+    (unit : lam star=1) (gap : ∀a,a≠star→3*lam a≤1) :
+    3*(∑a,lam a*(F a)^2) ≤ (∑a,(F a)^2)+2*(F star)^2 := by
+  classical
+  have each (a : J) : 3*(lam a*(F a)^2) ≤ (F a)^2+(if a=star then 2*(F star)^2 else 0) := by
+    by_cases e : a=star
+    · subst a;simp [unit];ring_nf;exact le_rfl
+    · simp only [if_neg e,add_zero]
+      simpa only [mul_one,one_mul,mul_assoc] using mul_le_mul_of_nonneg_right (gap a e) (sq_nonneg (F a))
+  have z := sum_le_sum (s:=univ) (fun a _ => each a)
+  simpa only [←mul_sum,sum_add_distrib,Finset.sum_ite_eq',mem_univ,if_true] using z
+
+/-- Scalar form of the row-and-column comparison, with a top amplitude a,
+residual variance K/3 and row-indicator efficiency R. -/
+theorem both_shores (a x y K C R : ℝ) (k : 0≤K) (cn : 0≤C) (rn : 0≤R)
+    (top : x^2≤C*R) (rest : 3*y^2≤C*K) :
+    3*(a*x+y)^2 ≤ C*(K+a^2)*(3*R+1) := by
+  by_cases zero : K=0
+  · subst K
+    have yy : y=0 := by nlinarith only [rest,sq_nonneg y]
+    rw [yy,add_zero,zero_add]
+    have h := mul_le_mul_of_nonneg_left top (sq_nonneg a)
+    nlinarith only [h,mul_nonneg cn (sq_nonneg a)]
+  · have kp := lt_of_le_of_ne k (Ne.symm zero)
+    apply le_of_mul_le_mul_left (a:=K) _ kp
+    have wide := mul_nonneg k (sub_nonneg.mpr top)
+    have h := mul_nonneg (add_nonneg k (sq_nonneg a)) (add_nonneg (mul_nonneg (by norm_num : (0:ℝ)≤3) wide) (sub_nonneg.mpr rest))
+    nlinarith only [h,sq_nonneg (K*x-a*y)]
+end MatchingRectangleFloor.SpectralPrice
+namespace MatchingRectangleFloor.GridFrame
+open Finset Alternating WalshFrame PhysicalHalf LayerOrbit Values HarmonicLayers HalfExtrema SpectralPrice EvenRadial
+noncomputable def mode (n : ℕ) (a x : Cube n × Cube n) := chi n a.1 x.1*chi n a.2 x.2
+def lam (n : ℕ) (a : Cube n × Cube n) := eig (gap n a.1)*eig (gap n a.2)
+def star (n : ℕ) : Cube n × Cube n := (top n,top n)
+def vol (n : ℕ) : ℚ := (2^n)^2
+
+theorem separate {I J : Type} [Fintype I] [Fintype J] (f : I→ℚ) (g : J→ℚ) :
+    (∑x : I×J,f x.1*g x.2)=(∑i,f i)*(∑j,g j) := by
+  simp only [Fintype.sum_prod_type,←mul_sum,←sum_mul]
+
+theorem orth (n : ℕ) [DecidableEq (Cube n)] (x y : Cube n × Cube n) :
+    (∑a,mode n a x*mode n a y)=if x=y then vol n else 0 := by
+  have e := separate (fun a => chi n a x.1*chi n a y.1) (fun a => chi n a x.2*chi n a y.2)
+  simp only [WalshFrame.orth] at e
   calc
-    _ = ∏v : I×Bool,bit (d (q v)) (z (q v)) := (Fintype.prod_equiv q _ _ (fun _ => rfl)).symm
-    _ = _ := by
-      rw [Fintype.prod_prod_type]
-      apply prod_congr rfl
-      intro i _
-      rw [Fintype.prod_bool]
-      change bit _ (xor (q.symm (q (i,true))).2 (f (q.symm (q (i,true))).1))*
-        bit _ (xor (q.symm (q (i,false))).2 (f (q.symm (q (i,false))).1))=_
-      simp only [Equiv.symm_apply_apply,pairTerm]
-      cases f i <;> rfl
+    _ = ∑a : Cube n × Cube n,(chi n a.1 x.1*chi n a.1 y.1)*(chi n a.2 x.2*chi n a.2 y.2) := by
+      apply sum_congr rfl
+      intro a _;dsimp only [mode];ring
+    _ = _ := by rw [e];rcases x with ⟨x,z⟩;rcases y with ⟨y,w⟩;by_cases h : x=y <;> by_cases g : z=w <;> simp [h,g,vol,pow_two]
 
-def flat (a : V→V) (d : V→Bool) := ∀v,d (a v)=d v
-theorem side_zero (q : I×Bool≃V) (d : V→Bool) (bad : ¬flat (flipOf q) d) :
-    (∑z : {s : V→Bool // Side (flipOf q) s},ch d z.val)=0 := by
-  classical
-  obtain ⟨v,h⟩ : ∃v,d (flipOf q v)≠d v := Classical.not_forall.mp bad
-  obtain ⟨⟨i,b⟩,rfl⟩ := q.surjective v
-  have ne : d (q (i,true))≠d (q (i,false)) := by
-    cases b <;> simpa [flipOf,eq_comm] using h
-  let toggle : (I→Bool)≃(I→Bool) := {
-    toFun := fun f j => if j=i then !f j else f j
-    invFun := fun f j => if j=i then !f j else f j
-    left_inv := fun f => by funext j;by_cases e : j=i <;> simp [e]
-    right_inv := fun f => by funext j;by_cases e : j=i <;> simp [e] }
-  let F := fun f : I→Bool => ∏j,pairTerm q d j (f j)
-  have changeSign (f : I→Bool) : F (toggle f)= -F f := by
-    have atI : pairTerm q d i ((toggle f) i)= -pairTerm q d i (f i) := by
-      cases p : d (q (i,true)) <;> cases r : d (q (i,false)) <;> cases b : f i <;>
-        simp_all [pairTerm,toggle,bit]
-    have other : (∏j∈univ.erase i,pairTerm q d j ((toggle f) j)) =
-        ∏j∈univ.erase i,pairTerm q d j (f j) := by
-      apply prod_congr rfl;intro j hj
-      simp [toggle,(mem_erase.mp hj).1]
-    unfold F
-    rw [←prod_erase_mul _ _ (mem_univ i),←prod_erase_mul _ _ (mem_univ i),atI,other,mul_neg]
-  have flips : (∑f,F f)=∑f,F (toggle f) := (Fintype.sum_equiv toggle _ _ (fun _ => rfl)).symm
-  simp only [changeSign,sum_neg_distrib] at flips
-  have cut : (∑z : {s : V→Bool // Side (flipOf q) s},ch d z.val)=∑f,F f :=
-    (Fintype.sum_equiv (sideBits q).symm _ _ (fun f => (factor q d f).symm)).symm
-  rw [cut];linarith only [flips]
+theorem gram_cell (n : ℕ) (x y : Cube n) : gram (2*n) n x y=cell n x y := by
+  let j := Alternating.dist n x y
+  have jt : j≤n := dist_le n x y
+  have ep := cancel_weight (2*n) n (n-j) (by omega) (by omega)
+  rw [show 2*n-n=n by omega,show n-(n-j)=j by omega] at ep
+  have zz : (n.choose j:ℚ)*(weight (2*n) n (n-j):ℚ)=(-1:ℚ)^j*(n.factorial:ℚ) := by exact_mod_cast ep
+  have cp : (0:ℚ)<n.choose j := by exact_mod_cast Nat.choose_pos jt
+  have fn : (0:ℚ)<n.factorial := by positivity
+  change alpha (2*n) n / ((2*n-n).factorial:ℚ)*(weight (2*n) n (n-j):ℚ)=(-1)^j/(((n:ℚ)+1)*(n.choose j:ℚ))
+  rw [alpha,show 2*n-n=n by omega,Nat.sub_self]
+  push_cast
+  field_simp [cp.ne',fn.ne']
+  linear_combination zz
 
-theorem few (a b : V→V) (L R : V→Bool) :
-    (univ.filter (fun d : V→Bool => flat a (add L d) ∧ flat b (add R d))).card ≤
-      2^Fintype.card (Parts a b) := by
-  classical
-  let set := univ.filter (fun d : V→Bool => flat a (add L d) ∧ flat b (add R d))
-  by_cases zero : set=∅
-  · change set.card≤_;simp [zero]
-  obtain ⟨u,hu⟩ := nonempty_iff_ne_empty.mpr zero
-  have xorStep : ∀ x y i j p q : Bool,xor x i=xor y j→xor x p=xor y q→xor i p=xor j q := by decide
-  let enc : ↥set → (Parts a b→Bool) := fun d => Quot.lift (fun v => xor (d.val v) (u v)) (by
-    intro v w h
-    have d' := (mem_filter.mp d.property).2
-    have u' := (mem_filter.mp hu).2
-    rcases h with rfl|rfl
-    · exact (xorStep _ _ _ _ _ _ (d'.1 v) (u'.1 v)).symm
-    · exact (xorStep _ _ _ _ _ _ (d'.2 v) (u'.2 v)).symm)
-  have inj : Function.Injective enc := by
-    intro d e same
-    apply Subtype.ext;funext v
-    have h := congrFun same (Quot.mk _ v)
-    change xor (d.val v) (u v)=xor (e.val v) (u v) at h
-    cases a : d.val v <;> cases b : e.val v <;> cases c : u v <;> simp_all
-  have h := Fintype.card_le_of_injective enc inj
-  simpa only [Fintype.card_coe,Fintype.card_fun,Fintype.card_bool] using h
+theorem eigen (n : ℕ) (a x : Cube n × Cube n) :
+    (∑y,mode n a y*gridQ (2*n) n x y)=lam n a*mode n a x := by
+  have e := separate (fun y => chi n a.1 y*cell n x.1 y) (fun y => chi n a.2 y*cell n x.2 y)
+  simp only [WalshFrame.diag] at e
+  calc
+    _ = ∑y : Cube n×Cube n,(chi n a.1 y.1*cell n x.1 y.1)*(chi n a.2 y.2*cell n x.2 y.2) := by
+        apply sum_congr rfl
+        intro y _;simp only [mode,gridQ,gram_cell];ring
+    _ = _ := by rw [e];dsimp only [mode,lam];ring
 
-theorem all_modes (t : ℕ) (q r : Fin t×Bool≃V) (L R : V→Bool) :
-    |∑z : Sides (flipOf q) (flipOf r), ch L z.1.val*ch R z.2.val*radialMask t (support (encode z)).card|
-      ≤ 2^Fintype.card (Parts (flipOf q) (flipOf r)) := by
+theorem gap_star (n : ℕ) : lam n (star n)=1 ∧ ∀a,a≠star n → 3*lam n a≤1 := by
+  have h := (top_iff n (top n)).mpr rfl
+  have identity : eig 0=1 := by norm_num [eig]
+  refine ⟨by simp [lam,star,h,identity],?_⟩
+  intro a an
+  have d : gap n a.1≠0 ∨ gap n a.2≠0 := by
+    by_contra! bad
+    exact an (Prod.ext ((top_iff n _).mp bad.1) ((top_iff n _).mp bad.2))
+  have p := WalshFrame.price (gap n a.1)
+  have q := WalshFrame.price (gap n a.2)
+  dsimp only [lam]
+  rcases d with d|d
+  · have w := mul_le_mul_of_nonneg_right (p.2.2 d) q.1
+    nlinarith only [w,q.2.1]
+  · have w := mul_le_mul_of_nonneg_left (q.2.2 d) p.1
+    nlinarith only [w,p.2.1]
+
+theorem card_cube (n : ℕ) : Fintype.card (Cube n)=2^n := by
+  induction n with
+  | zero => simp [Cube]
+  | succ n ih => change Fintype.card (Bool × Cube n)=_;rw [Fintype.card_prod,ih];simp [pow_succ,Nat.mul_comm]
+
+theorem price_all (n : ℕ) (s : Cube n × Cube n→ℚ) (signed : Signs s):
+    3*vol n*quad (gridQ (2*n) n) s ≤ (vol n)^2+2*(coef (mode n) s (star n))^2 := by
   classical
-  let a := flipOf q
-  let b := flipOf r
-  let good := fun d : V→Bool => flat a (add L d) ∧ flat b (add R d)
-  let hat := fun d : V→Bool => ∑m : V→Bool,ch d m*radialMask t (support m).card
-  let sa := fun d : V→Bool => ∑x : {s : V→Bool // Side a s},ch (add L d) x.val
-  let sb := fun d : V→Bool => ∑x : {s : V→Bool // Side b s},ch (add R d) x.val
-  let out := ∑z : Sides a b,ch L z.1.val*ch R z.2.val*radialMask t (support (encode z)).card
-  let N := (2:ℚ)^Fintype.card V
-  have n : Fintype.card V=2*t := by simpa [Nat.mul_comm] using (Fintype.card_congr q).symm
-  have zero (d : V→Bool) (bad : ¬good d) : hat d*(sa d*sb d)=0 := by
-    by_cases qa : flat a (add L d)
-    · have rb : ¬flat b (add R d) := fun z => bad ⟨qa,z⟩
-      have z : sb d=0 := side_zero r _ rb
-      simp [z]
-    · have z : sa d=0 := side_zero q _ qa
-      simp [z]
-  have price {e : Fin t×Bool≃V} (d : V→Bool) :
-      |∑x : {s : V→Bool // Side (flipOf e) s},ch d x.val| ≤ (2:ℚ)^t := by
-    apply (Finset.abs_sum_le_sum_abs ..).trans
-    simp only [signs,sum_const,card_univ,nsmul_eq_mul,mul_one]
-    have card := Fintype.card_congr (sideBits e)
-    rw [card];simp
-  have bound (d : V→Bool) : |hat d*(sa d*sb d)| ≤ N := by
-    rw [abs_mul,abs_mul]
-    have scale := mul_le_mul (price (e:=q) (add L d)) (price (e:=r) (add R d)) (abs_nonneg _) (by positivity)
-    change |sa d| * |sb d|≤(2:ℚ)^t*2^t at scale
-    have z := mul_le_mul (radial_bound t n d) scale (mul_nonneg (abs_nonneg _) (abs_nonneg _)) (by norm_num)
-    simpa only [one_mul,N,n,show 2*t=t+t by omega,pow_add] using z
-  have exactSum : N*out=∑d : V→Bool,hat d*(sa d*sb d) := weighted t a b L R
-  have filt : (∑d : V→Bool,hat d*(sa d*sb d))=∑d∈univ.filter good,hat d*(sa d*sb d) := by
-    rw [sum_filter];apply sum_congr rfl;intro d _
-    by_cases ok : good d <;> simp [ok,zero]
-  rw [filt] at exactSum
-  have pos : 0<N := by dsimp [N];positivity
-  have cap := (Finset.abs_sum_le_sum_abs ..).trans (sum_le_sum (s:=univ.filter good) (fun d _ => bound d))
-  rw [←exactSum,abs_mul,abs_of_pos pos,sum_const,nsmul_eq_mul,mul_comm _ N] at cap
-  have bound' := le_of_mul_le_mul_left cap pos
-  have count := few a b L R
-  change |out|≤(2:ℚ)^Fintype.card (Parts a b)
-  apply bound'.trans
-  exact_mod_cast count
-open Alternating LayerOrbit Values HarmonicLayers
-/-- Every pair of vertex-incidence character weights has physical response
-bounded by the exact number of simultaneous two-colourings. -/
-theorem physical_modes (t : ℕ) (q r : Fin t×Bool≃V) (L R : V→Bool) :
-    |∑x : Cube t,∑y : Cube t,ch L (paints t q x).val*ch R (paints t r y).val*
-      matrix (profile (2*t) t) (point t q.toEmbedding x).val (point t r.toEmbedding y).val|
-       ≤ 2^Fintype.card (Parts (flipOf q) (flipOf r)) := by
-  let F := fun z : Sides (flipOf q) (flipOf r) =>
-    ch L z.1.val*ch R z.2.val*radialMask t (support (encode z)).card
-  have eq : (∑xy : Cube t×Cube t,F (paints t q xy.1,paints t r xy.2))=∑z,F z :=
-    Fintype.sum_equiv ((paints t q).prodCongr (paints t r)) _ _ (fun _ => rfl)
-  rw [Fintype.sum_prod_type] at eq
-  simp only [cell_radial]
-  change |∑x : Cube t,∑y : Cube t,F (paints t q x,paints t r y)| ≤ _
-  rw [eq]
-  exact all_modes t q r L R
-end MatchingRectangleFloor.GroundPhase
+  have sym (i j : Cube n × Cube n) : gridQ (2*n) n i j=gridQ (2*n) n j i :=
+    congrArg₂ (·*·) (gram_symm (2*n) n _ _) (gram_symm (2*n) n _ _)
+  have h := SpectralPrice.price (mode n) (vol n) (orth n) _ sym (lam n) (eigen n) s
+  have g := gap_bound (star n) (lam n) (coef (mode n) s) (gap_star n).1 (gap_star n).2
+  have norm := SpectralPrice.product (mode n) (vol n) (orth n) s s
+  have sq (i) : s i*s i=1 := by rcases signed i with a|a <;> simp [a]
+  have ncard : ((Fintype.card (Cube n × Cube n):ℕ):ℚ)=vol n := by simp [Fintype.card_prod,card_cube,vol,pow_two]
+  simp only [sq,sum_const,card_univ,nsmul_eq_mul,mul_one,ncard,←pow_two] at norm
+  rw [h,norm] at g
+  simpa only [quad,mul_assoc] using g
+end MatchingRectangleFloor.GridFrame
+namespace MatchingRectangleFloor.GridFrame
+open Finset WalshFrame Alternating SpectralPrice HalfExtrema PhysicalHalf HarmonicLayers LayerOrbit Values
+
+theorem one_cut (m : ℕ) : ((m:ℚ)+1)*eig m ≤1 := by
+  let u := m/2
+  obtain e|e : m=2*u ∨ m=2*u+1 := by dsimp [u];omega
+  · rw [e,even_eig];have p : (0:ℚ)<(2*u:ℕ)+1 := by positivity
+    field_simp <;> norm_num
+  · simp [e,odd_eig]
+
+theorem product_cut (m n h : ℕ) (cut : h < m + n) :
+    ((h:ℚ)+2)*(eig m*eig n)≤1 := by
+  have x := one_cut m
+  have y := one_cut n
+  have xp := (WalshFrame.price m).1
+  have yp := (WalshFrame.price n).1
+  have p : (h:ℚ)+2 ≤ ((m:ℚ)+1)*((n:ℚ)+1) := by
+    have k : h+2≤m+n+1 := by omega
+    have k' : (h:ℚ)+2≤m+n+1 := by exact_mod_cast k
+    nlinarith only [k',mul_nonneg (Nat.cast_nonneg (α:=ℚ) m) (Nat.cast_nonneg (α:=ℚ) n)]
+  have z := mul_le_mul x y (mul_nonneg (by positivity) yp) (by norm_num)
+  have w := mul_le_mul_of_nonneg_right p (mul_nonneg xp yp)
+  nlinarith only [w,z]
+
+/-- On the central physical Gram, removing all Fourier labels with at most H omitted
+coordinates leaves squared response at most 1/(H+2) times unweighted energy. -/
+theorem high_grid (n h : ℕ) (f : Cube n × Cube n→ℚ)
+    (high : ∀a,gap n a.1+gap n a.2≤h → coef (mode n) f a=0) :
+    ((h:ℚ)+2)*quad (gridQ (2*n) n) f ≤ ∑x,(f x)^2 := by
+  classical
+  have sym (i j : Cube n×Cube n) : gridQ (2*n) n i j=gridQ (2*n) n j i :=
+    congrArg₂ (·*·) (gram_symm (2*n) n _ _) (gram_symm (2*n) n _ _)
+  let F := coef (mode n) f
+  have each (a) : ((h:ℚ)+2)*(lam n a*(F a)^2) ≤ (F a)^2 := by
+    by_cases lo : gap n a.1+gap n a.2≤h
+    · rw [show F a=0 from high a lo];simp
+    · have k := mul_le_mul_of_nonneg_right (product_cut _ _ h (lt_of_not_ge lo)) (sq_nonneg (F a))
+      simpa only [lam,mul_assoc,one_mul] using k
+  have wide := sum_le_sum (s:=univ) (fun a _ => each a)
+  rw [←mul_sum] at wide
+  have price := SpectralPrice.price (mode n) (vol n) (orth n) _ sym (lam n) (eigen n) f
+  have norm := SpectralPrice.product (mode n) (vol n) (orth n) f f
+  change ((h:ℚ)+2)*(∑a,lam n a*(coef (mode n) f a)^2)≤∑a,(coef (mode n) f a)^2 at wide
+  simp only [←pow_two] at norm
+  rw [price,norm] at wide
+  apply le_of_mul_le_mul_left (a:=vol n) _ (by dsimp [vol];positivity)
+  simpa only [quad,mul_left_comm,mul_assoc] using wide
+end MatchingRectangleFloor.GridFrame
