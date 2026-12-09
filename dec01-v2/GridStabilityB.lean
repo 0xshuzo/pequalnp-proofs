@@ -4119,7 +4119,7 @@ theorem price (m : ℕ) : 0≤eig m ∧ eig m≤1 ∧ (m≠0 → 3*eig m≤1) :=
   obtain e | e : m=2*u ∨ m=2*u+1 := by dsimp only [u];omega
   · rw [e,even_eig]
     have h : (0:ℚ)<(2*u:ℕ)+1 := by positivity
-    refine ⟨by positivity,(div_le_iff₀ h).mpr (by push_cast;linarith only [Nat.cast_nonneg (R:=ℚ) u]),?_⟩
+    refine ⟨by positivity,(div_le_iff₀ h).mpr (by push_cast;linarith only [Nat.cast_nonneg (α:=ℚ) u]),?_⟩
     intro non
     have u1 : 1≤u := by omega
     have z : (1:ℚ)≤u := by exact_mod_cast u1
@@ -4260,7 +4260,7 @@ theorem gram_cell (n : ℕ) (x y : Cube n) : gram (2*n) n x y=cell n x y := by
 theorem eigen (n : ℕ) (a x : Cube n × Cube n) :
     (∑y,mode n a y*gridQ (2*n) n x y)=lam n a*mode n a x := by
   have e := separate (fun y => chi n a.1 y*cell n x.1 y) (fun y => chi n a.2 y*cell n x.2 y)
-  simp only [diag] at e
+  simp only [WalshFrame.diag] at e
   calc
     _ = ∑y : Cube n×Cube n,(chi n a.1 y.1*cell n x.1 y.1)*(chi n a.2 y.2*cell n x.2 y.2) := by
         apply sum_congr rfl
@@ -4359,9 +4359,9 @@ theorem stable (t : ℕ) (hk : Fintype.card V=2*(t+1)) (q r : Fin (t+1)×Bool �
   have dot : coef (mode n) s (star n)=vol n-2*(A.card:ℚ) := by
     have one (x : Cube n×Cube n) : mode n (star n) x*s x=1-(if s x≠c x then 2 else 0) := by
       rw [star_mode];change c x*s x=_
-      rcases signed x with a|a <;> rcases grid_sign n x with b|b <;> change c x=_ at b <;> simp [a,b]
+      rcases signed x with a|a <;> rcases grid_sign n x with b|b <;> change c x=_ at b <;> norm_num [a,b]
     simp only [coef,one,sum_sub_distrib,sum_const,card_univ,nsmul_eq_mul,mul_one,card,←sum_filter]
-    simp [A]
+    simp [A,mul_comm]
   rw [dot] at price
   obtain ⟨a,row⟩ := row_total n
   have sym (i j : Cube n×Cube n) : Q i j=Q j i :=
