@@ -1059,14 +1059,19 @@ theorem heredity (e : Fin k ↪ Fin m) (i₀ : Fin k) :
   let leaf (π : Equiv.Perm (Fin k)) (p : Col k) : T :=
     if h : Legal p then ⟨G.leaf (row π) (col p), used π p h⟩ else
       ⟨G.main (e i₀) (e i₀),main_mem i₀ i₀⟩
+  have physical (π : Equiv.Perm (Fin k)) (p : Col k) (hp : Legal p) :
+      (leaf π p).val = G.leaf (row π) (col p) := by
+    simp only [leaf, dif_pos hp]
   let read := Function.invFun e
   have read_e (i : Fin k) : read (e i)=i := Function.leftInverse_invFun e.injective i
   refine ⟨T,⟨leaf,fun l => read (G.ans l.val),?_,?_⟩,?_⟩
   · intro π σ p q hp hq eq
     apply Subtype.ext
-    have same := congrArg Subtype.val eq
-    simpa [leaf,hp,hq] using G.rect (row π) (row σ) (col p) (col q)
-      (allowed _ hp) (allowed _ hq) (by simpa [leaf,hp,hq] using same)
+    have same : (leaf π p).val = (leaf σ q).val := congrArg Subtype.val eq
+    rw [physical π p hp, physical σ q hq] at same
+    change (leaf π q).val = (leaf π p).val
+    rw [physical π q hq, physical π p hp]
+    exact G.rect (row π) (row σ) (col p) (col q) (allowed _ hp) (allowed _ hq) same
   · intro π p hp
     simp only [leaf,dif_pos hp]
     obtain ⟨ha,hb⟩ := G.correct (row π) (col p) (allowed p hp)
