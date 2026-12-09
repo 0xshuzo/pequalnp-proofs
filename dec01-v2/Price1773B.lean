@@ -1260,7 +1260,7 @@ end Choice805.Orbit
 
 namespace Choice805.Orbit
 open PEqualNP.MetaComplexity
-abbrev Atom := V × Boolabbrev Atom := V × Bool
+abbrev Atom := V × Bool
 
 /-- At AND consult the false input; at OR consult the true input. -/
 def pickAtom (p n : S) : D → Atom
