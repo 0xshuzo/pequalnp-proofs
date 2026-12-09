@@ -584,3 +584,58 @@ theorem pair_count (x y : K → Bool) (pick : Equiv.Perm V → (V → Bool) → 
   simpa only [Finset.card_filter, Fintype.sum_prod_type] using one_intersection x y pick valid s one
 
 end MatchingRectangleFloor.UniqueInput
+
+
+namespace MatchingRectangleFloor.SeedAverage
+open Finset
+
+/-- Per-input exact counting for the matching reduction gives a single
+public seed working simultaneously for the entire unique-input distribution. -/
+theorem deterministic_seed {S X : Type} [Fintype S] [Nonempty S] (unique : Finset X)
+    (accept : S → X → Bool)
+    (half : ∀ x∈unique, 2*(univ.filter (fun s => accept s x = true)).card ≤ Fintype.card S) :
+    ∃ s, 2*(unique.filter (fun x => accept s x = true)).card ≤ unique.card := by
+  by_contra h
+  push_neg at h
+  have large : Fintype.card S*unique.card <
+      ∑ s, 2*(unique.filter (fun x => accept s x = true)).card := by
+    have := Finset.sum_lt_sum_of_nonempty (s:=univ) Finset.univ_nonempty (fun s _ => h s)
+    simpa [Nat.mul_comm] using this
+  have small : (∑ x∈unique,2*(univ.filter (fun s => accept s x = true)).card) ≤
+      Fintype.card S*unique.card := by
+    have := sum_le_sum (s:=unique) (fun x hx => half x hx)
+    simpa [Nat.mul_comm] using this
+  have same : (∑ s, 2*(unique.filter (fun x => accept s x = true)).card) =
+      ∑ x∈unique, 2*(univ.filter (fun s => accept s x = true)).card := by
+    simp only [card_filter,mul_sum]
+    rw [sum_comm]
+  omega
+
+end MatchingRectangleFloor.SeedAverage
+
+namespace MatchingRectangleFloor.UniqueInput
+open Finset
+variable {K V : Type} [Fintype K] [Fintype V] [DecidableEq K] [DecidableEq V]
+  [Nonempty K] [Nonempty (Seed K V)]
+
+/-- The test labels may represent distinct inputs or repeated copies of the same input.
+One fixed seed accepts all disjoint boards on which the selector is valid, and
+at most half the selected multiset of uniquely intersecting boards. -/
+theorem one_seed {X : Type} (sample : Finset X) (left right : X → K → Bool)
+    (pick : Equiv.Perm V → (V → Bool) → V)
+    (valid : ∀ a ∈ sample, Valid (left a) (right a) pick)
+    (one : ∀ a ∈ sample, ∃ s, ∀ i, (left a i = true ∧ right a i = true) ↔ i=s) :
+    ∃ z : K × Seed K V,
+      (∀ (x y : K → Bool), Valid x y pick → (∀ i, ¬ (x i = true ∧ y i = true)) →
+          accepts x y pick z.1 z.2 = true) ∧
+      2 * (sample.filter (fun a => accepts (left a) (right a) pick z.1 z.2 = true)).card ≤ sample.card := by
+  let test (z : K × Seed K V) (a : X) := accepts (left a) (right a) pick z.1 z.2
+  obtain ⟨z,hz⟩ := SeedAverage.deterministic_seed sample test (by
+    intro a ha
+    obtain ⟨s,hs⟩ := one a ha
+    change 2 * (univ.filter (fun z : K × Seed K V => accepts (left a) (right a) pick z.1 z.2 = true)).card ≤ _
+    rw [pair_count (left a) (right a) pick (valid a ha) s hs,Fintype.card_prod]
+    exact Nat.mul_le_mul_right _ (Nat.sub_le _ _))
+  exact ⟨z,fun x y hv hd => disjoint x y pick hv hd z.1 z.2,hz⟩
+
+end MatchingRectangleFloor.UniqueInput
