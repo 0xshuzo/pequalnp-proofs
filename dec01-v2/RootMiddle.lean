@@ -35,49 +35,31 @@ def splitFits (r s : Mask) : Bool :=
 def activeCount (r : Mask) : Mask :=
   (if r &&& 1771476585 = 0 then 0 else 1) + (if r &&& 2523490710 = 0 then 0 else 1) + (if r &&& 1431655765 = 0 then 0 else 1) + (if r &&& 2863311530 = 0 then 0 else 1) + (if r &&& 858993459 = 0 then 0 else 1) + (if r &&& 3435973836 = 0 then 0 else 1) + (if r &&& 252645135 = 0 then 0 else 1) + (if r &&& 4042322160 = 0 then 0 else 1) + (if r &&& 16711935 = 0 then 0 else 1) + (if r &&& 4278255360 = 0 then 0 else 1) + (if r &&& 65535 = 0 then 0 else 1) + (if r &&& 4294901760 = 0 then 0 else 1)
 
-theorem exclude1 (r s : Mask) (w : pop r=1) (h : splitFits r s=true) : 3<activeCount r+pop (s &&& 4095) := by
+theorem exclude9 (r s : Mask) (w : pop r=9) (h : splitFits r s=true) : 12<activeCount r+pop (s &&& 4095) := by
   unfold splitFits at h
   simp only [sw0,sw1,sw2,sw3,sw4] at h
   unfold pop at w
   unfold activeCount pop
   bv_decide (config := {timeout := 180})
-theorem exclude2 (r s : Mask) (w : pop r=2) (h : splitFits r s=true) : 5<activeCount r+pop (s &&& 4095) := by
+theorem exclude10 (r s : Mask) (w : pop r=10) (h : splitFits r s=true) : 14<activeCount r+pop (s &&& 4095) := by
   unfold splitFits at h
   simp only [sw0,sw1,sw2,sw3,sw4] at h
   unfold pop at w
   unfold activeCount pop
   bv_decide (config := {timeout := 180})
-theorem exclude3 (r s : Mask) (w : pop r=3) (h : splitFits r s=true) : 6<activeCount r+pop (s &&& 4095) := by
+theorem exclude11 (r s : Mask) (w : pop r=11) (h : splitFits r s=true) : 15<activeCount r+pop (s &&& 4095) := by
   unfold splitFits at h
   simp only [sw0,sw1,sw2,sw3,sw4] at h
   unfold pop at w
   unfold activeCount pop
   bv_decide (config := {timeout := 180})
-theorem exclude4 (r s : Mask) (w : pop r=4) (h : splitFits r s=true) : 7<activeCount r+pop (s &&& 4095) := by
+theorem exclude12 (r s : Mask) (w : pop r=12) (h : splitFits r s=true) : 16<activeCount r+pop (s &&& 4095) := by
   unfold splitFits at h
   simp only [sw0,sw1,sw2,sw3,sw4] at h
   unfold pop at w
   unfold activeCount pop
   bv_decide (config := {timeout := 180})
-theorem exclude5 (r s : Mask) (w : pop r=5) (h : splitFits r s=true) : 8<activeCount r+pop (s &&& 4095) := by
-  unfold splitFits at h
-  simp only [sw0,sw1,sw2,sw3,sw4] at h
-  unfold pop at w
-  unfold activeCount pop
-  bv_decide (config := {timeout := 180})
-theorem exclude6 (r s : Mask) (w : pop r=6) (h : splitFits r s=true) : 9<activeCount r+pop (s &&& 4095) := by
-  unfold splitFits at h
-  simp only [sw0,sw1,sw2,sw3,sw4] at h
-  unfold pop at w
-  unfold activeCount pop
-  bv_decide (config := {timeout := 180})
-theorem exclude7 (r s : Mask) (w : pop r=7) (h : splitFits r s=true) : 10<activeCount r+pop (s &&& 4095) := by
-  unfold splitFits at h
-  simp only [sw0,sw1,sw2,sw3,sw4] at h
-  unfold pop at w
-  unfold activeCount pop
-  bv_decide (config := {timeout := 180})
-theorem exclude8 (r s : Mask) (w : pop r=8) (h : splitFits r s=true) : 11<activeCount r+pop (s &&& 4095) := by
+theorem exclude13 (r s : Mask) (w : pop r=13) (h : splitFits r s=true) : 17<activeCount r+pop (s &&& 4095) := by
   unfold splitFits at h
   simp only [sw0,sw1,sw2,sw3,sw4] at h
   unfold pop at w
