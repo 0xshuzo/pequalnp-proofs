@@ -36,7 +36,9 @@ jobs:
           while read -r sha name; do
             started=$SECONDS
             code=0
-            timeout 1800 docker run --rm --pull never --network none --read-only --cap-drop ALL \
+            container="pnp-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${sha}"
+            timeout --kill-after=10s 1800s docker run --name "$container" --rm --sig-proxy=false \
+              --pull never --network none --read-only --cap-drop ALL \
               --security-opt no-new-privileges --user 65534:65534 --pids-limit 512 --memory 8g \
               --cpus 2 --tmpfs /tmp:rw,nosuid,nodev,noexec,size=2g \
               -v "$PWD/inputs:/in:ro" --workdir /in --entrypoint /bin/sh "$IMAGE" -c '
@@ -47,6 +49,10 @@ jobs:
               done
               export LEAN_PATH="$libpath"
               exec lean "$1"' lean "$name" 2>&1 | sed 's/^/lean: /' || code=$?
+            if [[ "$code" == 124 || "$code" == 137 ]]; then
+              # A killed Docker client can leave its container running on this job's host.
+              timeout --kill-after=5s 20s docker rm --force "$container" >/dev/null 2>&1 || true
+            fi
             echo "$name $sha exit=$code elapsed=$((SECONDS-started))s" >> "$GITHUB_STEP_SUMMARY"
             echo "LEAN_RESULT $name $sha exit=$code elapsed=$((SECONDS-started))s"
             if [[ "$code" != 0 ]]; then result=1; fi
