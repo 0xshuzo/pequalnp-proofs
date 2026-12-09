@@ -457,15 +457,15 @@ private theorem areaSupport (s : List ℕ) (a : ℕ) :
 
 
 /-- Every subtree of a nine-bit parity protocol needs at least 43 leaves if
-    its promised left shore has 128 even words and has 64 ones in each coordinate,
-    and its right shore comprises all odd words. -/
+    its promised left shore has 128 odd words and has 64 ones in each coordinate,
+    and its right shore comprises all even words. -/
 theorem nine_half_price (p : Prot (Word 9) (Word 9) (Fin 9)) (A : Finset (Word 9))
-    (even : ∀ x∈A, par x=false) (size : A.card=128)
+    (oddSide : ∀ x∈A, par x=true) (size : A.card=128)
     (balanced : ∀ i : Fin 9, (A.filter (fun x => x i=true)).card=64)
-    (good : ∀ x∈A, ∀ y, par y=true → x (p.run x y)≠y (p.run x y)) : 43≤p.leaves := by
+    (good : ∀ x∈A, ∀ y, par y=false → x (p.run x y)≠y (p.run x y)) : 43≤p.leaves := by
   classical
-  let B := shore 9 true
-  have cols : B.card=256 := shoreCard 8 true
+  let B := shore 9 false
+  have cols : B.card=256 := shoreCard 8 false
   have totals (g : Dir 9) : (edges A B g).card=64 := by
     have e : edges A B g=A.filter (fun x => x g.1=g.2) := by
       ext x
@@ -473,7 +473,7 @@ theorem nine_half_price (p : Prot (Word 9) (Word 9) (Fin 9)) (A : Finset (Word 9
       constructor
       · rintro ⟨a,b,_⟩;exact ⟨a,b⟩
       · rintro ⟨a,b⟩
-        exact ⟨a,b,Finset.mem_filter.mpr ⟨Finset.mem_univ _,by simp only [par_flip,even x a,Bool.not_false]⟩⟩
+        exact ⟨a,b,Finset.mem_filter.mpr ⟨Finset.mem_univ _,by simp only [par_flip,oddSide x a,Bool.not_true]⟩⟩
     rw [e]
     have h:=splitCard A (fun x => x g.1)
     have pos:=balanced g.1
@@ -498,11 +498,11 @@ theorem nine_half_price (p : Prot (Word 9) (Word 9) (Fin 9)) (A : Finset (Word 9
   omega
 
 theorem nine_balanced_first (p t : Prot (Word 9) (Word 9) (Fin 9)) (pick : Word 9 → Bool)
-    (size : ∀ b, ((shore 9 false).filter (fun x => pick x=b)).card=128)
+    (size : ∀ b, ((shore 9 true).filter (fun x => pick x=b)).card=128)
     (balanced : ∀ b (i : Fin 9),
-      (((shore 9 false).filter (fun x => pick x=b)).filter (fun x => x i=true)).card=64)
+      (((shore 9 true).filter (fun x => pick x=b)).filter (fun x => x i=true)).card=64)
     (correct : Solves (.alice pick p t) (KW par)) : 86 ≤ (.alice pick p t).leaves := by
-  have physical (x y : Word 9) (xe : par x=false) (yo : par y=true) :
+  have physical (x y : Word 9) (xe : par x=true) (yo : par y=false) :
       x ((Prot.alice pick p t).run x y)≠y ((Prot.alice pick p t).run x y) := by
     have d : ∃ i, x i≠y i := by
       by_contra! same
