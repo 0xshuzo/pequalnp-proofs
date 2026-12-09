@@ -527,54 +527,92 @@ theorem nine_balanced_first (p t : Prot (Word 9) (Word 9) (Fin 9)) (pick : Word 
   omega
 end ParityTree
 namespace ParityTree
-/-- A half-shore with eight balanced coordinates needs at least 42 leaves.
-    The ninth coordinate may have any population. -/
-theorem nine_one_unbalanced (p : Prot (Word 9) (Word 9) (Fin 9)) (A : Finset (Word 9)) (k : Fin 9)
-    (oddSide : ∀ x∈A, par x=true) (size : A.card=128)
-    (balanced : ∀ i : Fin 9,i≠k → (A.filter (fun x => x i=true)).card=64)
-    (good : ∀ x∈A, ∀ y, par y=false → x (p.run x y)≠y (p.run x y)) : 42≤p.leaves := by
+/-- The XOR of the selected input bits. -/
+def subsetXor (s : Finset (Fin 9)) (x : Word 9) : Bool :=
+  par (fun j => decide (j∈s) && x j)
+
+private theorem subsetXor_flip (s : Finset (Fin 9)) (x : Word 9) (i : Fin 9) :
+    subsetXor s (flip x i) = if i∈s then !(subsetXor s x) else subsetXor s x := by
   classical
-  let B := shore 9 false
-  have cols : B.card=256 := shoreCard 8 false
-  have e (g : Dir 9) : edges A B g=A.filter (fun x => x g.1=g.2) := by
-    ext x
-    simp only [edges,Finset.mem_filter]
-    constructor
-    · rintro ⟨a,b,_⟩;exact ⟨a,b⟩
-    · rintro ⟨a,b⟩
-      exact ⟨a,b,Finset.mem_filter.mpr ⟨Finset.mem_univ _,by simp only [par_flip,oddSide x a,Bool.not_true]⟩⟩
-  obtain ⟨u,slots,squares,counts,_⟩:=conflict_bags p A B (by
-    intro x a y b
-    exact good x a y (Finset.mem_filter.mp b).2)
-  have single (s : List Nat) (t : s.sum=64) : 3412≤area s+682*s.length := by
-    have a:=areaSupport s 31
-    have b:=areaSupport s 21
-    have c:=areaSupport s 16
+  split
+  next mem =>
+    unfold subsetXor
+    rw [←par_flip (fun j => decide (j∈s) && x j) i]
+    congr 1
+    funext j
+    by_cases e : j=i
+    · subst j;simp [flip,mem]
+    · simp [flip,e]
+  next mem =>
+    unfold subsetXor
+    congr 1
+    funext j
+    by_cases e : j=i
+    · subst j;simp [flip,mem]
+    · simp [flip,e]
+
+private theorem balancedSplit (A : Finset (Word 9)) (q : Word 9 → Bool)
+    (T : Word 9 → Word 9) (inj : Function.Injective T)
+    (stay : ∀ x∈A,T x∈A) (sw : ∀ x,q (T x)=!(q x)) (b : Bool) :
+    2*(A.filter (fun x => q x=b)).card=A.card := by
+  classical
+  have cross (t : Bool) : (A.filter (fun x => q x=t)).card ≤ (A.filter (fun x => q x=(!t))).card := by
+    apply Finset.card_le_card_of_injOn T
+    · intro x hx;obtain ⟨mem,eq⟩:=Finset.mem_filter.mp hx
+      exact Finset.mem_filter.mpr ⟨stay x mem,by rw [sw,eq]⟩
+    · intro x _ y _ e;exact inj e
+  have eq:=(cross false).antisymm (cross true)
+  have tot:=splitCard A q
+  cases b <;> simp only [Bool.not_false,Bool.not_true] at eq ⊢ <;> omega
+
+private abbrev pairSwitch (i j : Fin 9) (x : Word 9) := flip (flip x i) j
+private theorem pairInj (i j : Fin 9) : Function.Injective (pairSwitch i j) := by
+  intro x y e
+  have back:=congrArg (fun z => flip (flip z j) i) e
+  simpa only [pairSwitch,flip_twice] using back
+
+/-- A nine-bit Alice-first parity KW tree opening with the XOR of any two to
+    seven selected coordinates needs at least 86 leaves. -/
+theorem nine_affine_first (p t : Prot (Word 9) (Word 9) (Fin 9)) (s : Finset (Fin 9))
+    (lo : 2 ≤ s.card) (hi : s.card ≤ 7)
+    (correct : Solves (Prot.alice (subsetXor s) p t) (KW par)) :
+    86 ≤ (Prot.alice (subsetXor s) p t).leaves := by
+  classical
+  have picks : ∀ i : Fin 9, (∃ j, j∈s ∧ j≠i) ∧ (∃ j, j∉s ∧ j≠i) := by
+    exact (by decide +kernel : ∀ s : Finset (Fin 9), 2 ≤ s.card → s.card ≤ 7 → ∀ i : Fin 9, (∃ j, j∈s ∧ j≠i) ∧ (∃ j, j∉s ∧ j≠i)) s lo hi
+  obtain ⟨_,inside⟩:=picks 0
+  obtain ⟨i,io,_⟩:=inside
+  obtain ⟨⟨j,ji,ne⟩,_⟩:=picks i
+  have stays (u v : Fin 9) (x : Word 9) (hx : x∈shore 9 true) : pairSwitch u v x∈shore 9 true := by
+    obtain ⟨_,eq⟩:=Finset.mem_filter.mp hx
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,by simp only [pairSwitch,par_flip,Bool.not_not,eq]⟩
+  let A (b : Bool) := (shore 9 true).filter (fun x => subsetXor s x=b)
+  have size (b : Bool) : (A b).card=128 := by
+    have e:=balancedSplit (shore 9 true) (subsetXor s) (pairSwitch i j) (pairInj i j) (stays i j)
+      (fun x => by simp only [pairSwitch,subsetXor_flip,ji,io,if_pos,if_neg,not_false_eq_true]) b
+    have z:=shoreCard 8 true
+    change 2*(A b).card=(shore 9 true).card at e
+    change (shore 9 true).card=256 at z
     omega
-  have localCost (j : Fin 9) : (if j=k then 6528 else 6824) ≤
-      (∑ b : Bool,area (u (j,b))) + 682*∑ b : Bool,(u (j,b)).length := by
-    have count0:=counts (j,false)
-    have count1:=counts (j,true)
-    rw [e] at count0 count1
-    have total:=splitCard A (fun x => x j)
-    dsimp only at count0 count1
-    rw [size,←count0,←count1] at total
-    simp only [Fintype.sum_bool]
-    by_cases eq : j=k
-    · rw [if_pos eq]
-      have a:=areaSupport (u (j,false)) 25
-      have b:=areaSupport (u (j,true)) 25
-      omega
-    · rw [if_neg eq]
-      have b:=(count1.trans (balanced j eq))
-      have a:=single (u (j,false)) (by omega)
-      have c:=single (u (j,true)) b
-      omega
-  have all:=Finset.sum_le_sum (s:=Finset.univ) (fun j _ => localCost j)
-  have num : (∑ j : Fin 9, if j=k then (6528:Nat) else 6824)=61120 := by fin_cases k <;> decide +kernel
-  rw [num,Finset.sum_add_distrib,←Finset.mul_sum,←Fintype.sum_prod_type,←Fintype.sum_prod_type] at all
-  change (∑ g,area (u g)) ≤ A.card*B.card at squares
-  rw [size,cols] at squares
-  have z : 61120 ≤ 32768+682*p.leaves := all.trans (Nat.add_le_add squares (Nat.mul_le_mul_left _ slots))
-  omega
+  refine nine_balanced_first p t (subsetXor s) size ?_ correct
+  intro b u
+  have step (v : Fin 9) (neq : v≠u) (same : (u∈s ↔ v∈s)) :
+      ((A b).filter (fun x => x u=true)).card=64 := by
+    have fixed (x : Word 9) : subsetXor s (pairSwitch u v x)=subsetXor s x := by
+      by_cases a : u∈s
+      · simp [pairSwitch,subsetXor_flip,a,same.mp a]
+      · have b' : v∉s := fun k => a (same.mpr k)
+        simp [pairSwitch,subsetXor_flip,a,b']
+    have cc:=balancedSplit (A b) (fun x => x u) (pairSwitch u v) (pairInj u v) (by
+      intro x hx
+      obtain ⟨m,h⟩:=Finset.mem_filter.mp hx
+      exact Finset.mem_filter.mpr ⟨stays u v x m,(fixed x).trans h⟩)
+      (fun x => by simp [pairSwitch,flip,Ne.symm neq]) true
+    have z:=size b
+    omega
+  by_cases a : u∈s
+  · obtain ⟨v,mem,ne⟩:=(picks u).1
+    exact step v ne (by simp [a,mem])
+  · obtain ⟨v,mem,ne⟩:=(picks u).2
+    exact step v ne (by simp [a,mem])
 end ParityTree
