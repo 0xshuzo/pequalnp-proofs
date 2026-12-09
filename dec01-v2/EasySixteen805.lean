@@ -275,103 +275,83 @@ theorem transfer (f : V ≃ V) (hf : Hom f) (hb : Hom f.symm)
 end Choice805.Orbit
 
 namespace Choice805.Orbit
-open PEqualNP.MetaComplexity
+open PEqualNP.ReadOnceFormula
+def SupportCover (e u : S) (r : M) : Prop :=
+  r.leaves.length ≤ 15 ∧ r.eval (input e)=true ∧
+  (∀ w ∈ legalWords, w⊆u → r.eval (input w)=true) ∧
+  (∀ x : S, r.eval (input x)=true → good x)
 
-def slots : D → List (V × Bool)
-  | .lit i b => [(i,b)]
-  | .and a b | .or a b => slots a ++ slots b
+/-- The expansion into minimal requirements is used only for checking a
+small concrete positive formula. It permits redundant terms. -/
+def clauses : M → List S
+  | .leaf i => [{i}]
+  | .node .or a b => clauses a ++ clauses b
+  | .node .and a b => (clauses a).flatMap (fun x => (clauses b).map (fun y => x∪y))
 
-private theorem slots_len (t : D) : (slots t).length = t.leaves := by
-  induction t <;> simp_all [slots, DMFormula.leaves]
+theorem clause_iff (r : M) (x : S) :
+    r.eval (input x)=true ↔ ∃ w ∈ clauses r, w ⊆ x := by
+  induction r with
+  | leaf i => simp [Formula.eval,input,clauses]
+  | node op a b ha hb =>
+    cases op with
+    | or =>
+      simp only [Formula.eval,Bool.or_eq_true,ha,hb,clauses,List.mem_append]
+      constructor
+      · rintro (⟨w,hw,h⟩|⟨w,hw,h⟩)
+        · exact ⟨w,Or.inl hw,h⟩
+        · exact ⟨w,Or.inr hw,h⟩
+      · rintro ⟨w,(hw|hw),h⟩
+        · exact Or.inl ⟨w,hw,h⟩
+        · exact Or.inr ⟨w,hw,h⟩
+    | and =>
+      simp only [Formula.eval,Bool.and_eq_true,ha,hb,clauses,List.mem_flatMap,List.mem_map]
+      constructor
+      · rintro ⟨⟨w,hw,h⟩,v,hv,k⟩
+        exact ⟨w∪v,⟨w,hw,v,hv,rfl⟩,Finset.union_subset h k⟩
+      · rintro ⟨_,⟨w,hw,v,hv,rfl⟩,h⟩
+        exact ⟨⟨w,hw,Finset.subset_union_left.trans h⟩,v,hv,Finset.subset_union_right.trans h⟩
 
-private theorem slot_mem (t : D) (j : V) (sign : Bool) :
-    (j,sign) ∈ slots t ↔ j ∈ pool sign t := by
-  induction t with
-  | lit i b =>
-    cases sign <;> cases b <;> simp [slots, pool]
-  | and a b ha hb => simp [slots, pool, ha, hb]
-  | or a b ha hb => simp [slots, pool, ha, hb]
+private def certify (u : S) (r : M) : Bool :=
+  decide (r.leaves.length ≤ 15) && r.eval (input zeroWord) &&
+  legalWords.toList.all (fun w => !(decide (w⊆u)) || r.eval (input w)) &&
+  (clauses r).all (fun c => legalWords.toList.any (fun w => decide (w⊆c)))
 
+private theorem certify_ok (u : S) (r : M) (h : certify u r=true) : SupportCover zeroWord u r := by
+  simp only [certify,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true] at h
+  obtain ⟨⟨⟨size,zero⟩,all⟩,sound⟩ := h
+  refine ⟨size,zero,?_,?_⟩
+  · intro w hw sub
+    have a := all w (Finset.mem_toList.mpr hw)
+    simpa [sub] using a
+  · intro x hx
+    obtain ⟨c,hc,sub⟩ := (clause_iff _ _).mp hx
+    obtain ⟨w,hw,goodw⟩ := List.any_eq_true.mp (sound c hc)
+    exact ⟨w,Finset.mem_toList.mp hw,(of_decide_eq_true goodw).trans sub⟩
 
-def Trace : D → S → S → Prop
-  | .lit i true,p,q => p={i} ∧ q=∅
-  | .lit i false,p,q => p=∅ ∧ q={i}
-  | .and l r,p,q => ∃ a b c d, Trace l a b ∧ Trace r c d ∧ p=a∪c ∧ q=b∪d
-  | .or l r,p,q => Trace l p q ∨ Trace r p q
+def easyTable : List (S × M) := [
+  ({0,1,2,3,4,5,6,7}, (.node .and (.node .and (.node .and (.leaf 0) (.leaf 3)) (.leaf 6)) (.leaf 9))),
+  ({0,1,2,3,4,5,7,8}, (.node .and (.node .and (.node .and (.leaf 0) (.leaf 3)) (.leaf 6)) (.leaf 9))),
+  ({0,1,2,3,4,5,6,9}, (.node .and (.node .and (.leaf 6) (.leaf 9)) (.node .or (.node .and (.leaf 0) (.leaf 3)) (.node .or (.node .and (.leaf 2) (.leaf 4)) (.node .and (.leaf 1) (.leaf 5)))))),
+  ({0,1,2,3,4,5,7,9}, (.node .and (.leaf 9) (.node .or (.node .and (.node .and (.leaf 0) (.leaf 3)) (.leaf 6)) (.node .and (.leaf 7) (.node .or (.node .and (.leaf 2) (.leaf 3)) (.node .or (.node .and (.leaf 1) (.leaf 4)) (.node .and (.leaf 0) (.leaf 5)))))))),
+  ({0,1,2,3,4,6,7,9}, (.node .and (.leaf 9) (.node .or (.node .and (.leaf 6) (.node .or (.node .and (.leaf 0) (.leaf 3)) (.node .and (.leaf 2) (.leaf 4)))) (.node .and (.leaf 7) (.node .or (.node .and (.leaf 2) (.leaf 3)) (.node .and (.leaf 1) (.leaf 4))))))),
+  ({0,1,2,3,5,6,7,9}, (.node .and (.leaf 9) (.node .or (.node .and (.leaf 6) (.node .or (.node .and (.leaf 0) (.leaf 3)) (.node .and (.leaf 1) (.leaf 5)))) (.node .and (.leaf 7) (.node .or (.node .and (.leaf 2) (.leaf 3)) (.node .and (.leaf 0) (.leaf 5))))))),
+  ({0,1,2,4,5,6,7,9}, (.node .and (.leaf 9) (.node .or (.node .and (.leaf 6) (.node .or (.node .and (.leaf 0) (.leaf 3)) (.node .or (.node .and (.leaf 2) (.leaf 4)) (.node .and (.leaf 1) (.leaf 5))))) (.node .and (.leaf 7) (.node .or (.node .and (.leaf 1) (.leaf 4)) (.node .and (.leaf 0) (.leaf 5))))))),
+  ({0,1,2,4,5,7,8,9}, (.node .and (.leaf 9) (.node .or (.node .and (.node .and (.leaf 0) (.leaf 3)) (.leaf 6)) (.node .or (.node .and (.leaf 7) (.node .or (.node .and (.leaf 1) (.leaf 4)) (.node .and (.leaf 0) (.leaf 5)))) (.node .and (.leaf 8) (.node .or (.node .and (.leaf 0) (.leaf 4)) (.node .and (.leaf 2) (.leaf 5)))))))),
+  ({0,1,2,3,4,5,7,10}, (.node .or (.node .and (.node .and (.node .and (.leaf 0) (.leaf 3)) (.leaf 6)) (.leaf 9)) (.node .and (.node .and (.leaf 7) (.leaf 10)) (.node .or (.node .and (.leaf 1) (.leaf 3)) (.node .or (.node .and (.leaf 0) (.leaf 4)) (.node .and (.leaf 2) (.leaf 5))))))),
+  ({0,1,2,3,4,6,7,10}, (.node .or (.node .and (.node .and (.node .and (.leaf 0) (.leaf 3)) (.leaf 6)) (.leaf 9)) (.node .and (.leaf 10) (.node .or (.node .and (.leaf 6) (.node .or (.node .and (.leaf 2) (.leaf 3)) (.node .and (.leaf 1) (.leaf 4)))) (.node .and (.leaf 7) (.node .or (.node .and (.leaf 1) (.leaf 3)) (.node .and (.leaf 0) (.leaf 4)))))))),
+  ({0,1,2,3,5,6,7,10}, (.node .or (.node .and (.node .or (.node .and (.leaf 0) (.leaf 6)) (.node .and (.leaf 2) (.leaf 7))) (.node .or (.node .and (.leaf 3) (.leaf 9)) (.node .and (.leaf 5) (.leaf 10)))) (.node .and (.node .or (.node .and (.leaf 2) (.leaf 6)) (.node .and (.leaf 1) (.leaf 7))) (.node .and (.leaf 3) (.leaf 10))))),
+  ({0,1,2,4,5,6,7,10}, (.node .or (.node .and (.node .or (.node .and (.leaf 0) (.leaf 6)) (.node .and (.leaf 2) (.leaf 7))) (.node .or (.node .and (.leaf 3) (.leaf 9)) (.node .and (.leaf 5) (.leaf 10)))) (.node .and (.node .or (.node .and (.leaf 1) (.leaf 6)) (.node .and (.leaf 0) (.leaf 7))) (.node .and (.leaf 4) (.leaf 10))))),
+  ({0,1,2,3,4,5,8,10}, (.node .and (.node .or (.node .and (.leaf 0) (.leaf 3)) (.node .or (.node .and (.leaf 2) (.leaf 4)) (.node .and (.leaf 1) (.leaf 5)))) (.node .or (.node .and (.leaf 6) (.leaf 9)) (.node .and (.leaf 8) (.leaf 10))))),
+  ({0,1,2,3,5,6,8,10}, (.node .or (.node .and (.node .or (.node .and (.leaf 0) (.leaf 3)) (.node .and (.leaf 1) (.leaf 5))) (.node .or (.node .and (.leaf 6) (.leaf 9)) (.node .and (.leaf 8) (.leaf 10)))) (.node .and (.node .or (.node .and (.leaf 2) (.leaf 3)) (.node .and (.leaf 0) (.leaf 5))) (.node .and (.leaf 6) (.leaf 10))))),
+  ({0,1,2,4,5,6,8,10}, (.node .or (.node .and (.node .or (.node .and (.leaf 0) (.leaf 6)) (.node .and (.leaf 1) (.leaf 8))) (.node .or (.node .and (.leaf 3) (.leaf 9)) (.node .and (.leaf 5) (.leaf 10)))) (.node .and (.node .or (.node .and (.leaf 1) (.leaf 6)) (.node .and (.leaf 2) (.leaf 8))) (.node .and (.leaf 4) (.leaf 10))))),
+  ({0,1,2,4,5,7,8,10}, (.node .or (.node .and (.node .and (.node .and (.leaf 0) (.leaf 3)) (.leaf 6)) (.leaf 9)) (.node .and (.leaf 10) (.node .or (.node .and (.leaf 7) (.node .or (.node .and (.leaf 0) (.leaf 4)) (.node .and (.leaf 2) (.leaf 5)))) (.node .and (.leaf 8) (.node .or (.node .and (.leaf 2) (.leaf 4)) (.node .and (.leaf 1) (.leaf 5))))))))]
+set_option maxRecDepth 18000 in
+set_option maxHeartbeats 0 in
+private theorem easy_ok : easyTable.all (fun z => certify z.1 z.2) = true := by decide +kernel
 
-
-end Choice805.Orbit
-namespace Choice805.Orbit
-open PEqualNP.MetaComplexity
-
-/-- A disjunction in the physical tree never separates two negative leaves. -/
-def Cohesive : D → Prop
-  | .lit _ _ => True
-  | .and a b => Cohesive a ∧ Cohesive b
-  | .or a b => Cohesive a ∧ Cohesive b ∧ (pool false a = ∅ ∨ pool false b = ∅)
-
-private theorem traceNeg {t : D} {p n : S} (tr : Trace t p n) : n ⊆ pool false t := by
-  induction t generalizing p n with
-  | lit i sign => cases sign <;> simp_all [Trace,pool]
-  | and a b ha hb =>
-    obtain ⟨p1,n1,p2,n2,t1,t2,rfl,rfl⟩ := tr
-    exact Finset.union_subset_union (ha t1) (hb t2)
-  | or a b ha hb =>
-    rcases tr with tl | tr
-    · exact (ha tl).trans Finset.subset_union_left
-    · exact (hb tr).trans Finset.subset_union_right
-
-private theorem emptyCohesive (t : D) (h : pool false t = ∅) : Cohesive t := by
-  induction t with
-  | lit => trivial
-  | and a b ha hb =>
-    change pool false a ∪ pool false b = ∅ at h
-    have ⟨x,y⟩ := Finset.union_eq_empty.mp h
-    exact ⟨ha x,hb y⟩
-  | or a b ha hb =>
-    change pool false a ∪ pool false b = ∅ at h
-    have ⟨x,y⟩ := Finset.union_eq_empty.mp h
-    exact ⟨ha x,hb y,Or.inl x⟩
-
-private theorem splitSlots {a b : D} (nd : (slots a ++ slots b).Nodup) :
-    (slots a).Nodup ∧ (slots b).Nodup ∧ Disjoint (pool false a) (pool false b) := by
-  obtain ⟨ha,hb,dis⟩ := List.nodup_append.mp nd
-  refine ⟨ha,hb,Finset.disjoint_left.mpr ?_⟩
-  intro i hi hj
-  exact dis (i,false) ((slot_mem _ _ _).mpr hi) (i,false) ((slot_mem _ _ _).mpr hj) rfl
-
-/-- Soundness of the rule suppressing OR gates across partitions that
-both carry negative labels in the native exact feasibility test. -/
-theorem cohesive_of_trace {t : D} {p n : S} (tr : Trace t p n)
-    (full : pool false t ⊆ n) (nd : (slots t).Nodup) : Cohesive t := by
-  induction t generalizing p n with
-  | lit => trivial
-  | and a b ha hb =>
-    obtain ⟨na,nb,dis⟩ := splitSlots nd
-    obtain ⟨p1,n1,p2,n2,t1,t2,rfl,rfl⟩ := tr
-    constructor
-    · apply ha t1 _ na
-      intro i hi
-      rcases Finset.mem_union.mp (full (Finset.mem_union_left _ hi)) with h | h
-      · exact h
-      · exact False.elim (Finset.disjoint_left.mp dis hi (traceNeg t2 h))
-    · apply hb t2 _ nb
-      intro i hi
-      rcases Finset.mem_union.mp (full (Finset.mem_union_right _ hi)) with h | h
-      · exact False.elim (Finset.disjoint_left.mp dis (traceNeg t1 h) hi)
-      · exact h
-  | or a b ha hb =>
-    obtain ⟨na,nb,dis⟩ := splitSlots nd
-    rcases tr with tl | tr
-    · have empty : pool false b = ∅ := by
-        apply Finset.eq_empty_iff_forall_notMem.mpr
-        intro i hi
-        exact Finset.disjoint_left.mp dis (traceNeg tl (full (Finset.mem_union_right _ hi))) hi
-      exact ⟨ha tl (Finset.subset_union_left.trans full) na,emptyCohesive b empty,Or.inr empty⟩
-    · have empty : pool false a = ∅ := by
-        apply Finset.eq_empty_iff_forall_notMem.mpr
-        intro i hi
-        exact Finset.disjoint_left.mp dis hi (traceNeg tr (full (Finset.mem_union_left _ hi)))
-      exact ⟨emptyCohesive a empty,hb tr (Finset.subset_union_right.trans full) nb,Or.inl empty⟩
-
+theorem easy_covers {u : S} (h : u ∈ easyTable.map Prod.fst) :
+    ∃ r : M, SupportCover zeroWord u r := by
+  obtain ⟨⟨s,r⟩,mem,eqn⟩ := List.mem_map.mp h
+  subst u
+  exact ⟨r,certify_ok s r (List.all_eq_true.mp easy_ok (s,r) mem)⟩
 end Choice805.Orbit
