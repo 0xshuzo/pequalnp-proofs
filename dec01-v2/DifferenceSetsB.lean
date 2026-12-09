@@ -44,7 +44,7 @@ theorem central (l : ℕ) : 2^(2*l) ≤ (2*l+1)*(2*l).choose l := by
     _ ≤ ∑ _j ∈ range (2*l+1), (2*l).choose l := by
       apply sum_le_sum
       intro j _
-      simpa only [show 2*l/2=l by omega] using Nat.choose_le_middle (2*l) j
+      simpa only [show 2*l/2=l by omega] using Nat.choose_le_middle j (2*l)
     _ = _ := by simp
 
 end MatchingRectangleFloor.DifferenceSets
