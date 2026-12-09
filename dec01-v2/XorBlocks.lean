@@ -272,3 +272,64 @@ theorem twoPrices (p : Prot X Y (Sum I J)) : count p leftL+count p rightL=p.leav
   | leaf o => cases o <;> rfl
   | alice _ _ _ a b | bob _ _ _ a b => simp only [count,Prot.leaves]; omega
 end ParityTree.LabelMinor
+namespace ParityTree.LabelMinor
+private def phase (b : Bool) (i : Fin n) (x : Word n) : Word n :=
+    if b then x else flip x i
+private theorem phasePar (b : Bool) (i : Fin n) (x : Word n) :
+    par (phase b i x) = if b then par x else !(par x) := by cases b <;> simp [phase,par_flip]
+private theorem phaseNe (b : Bool) (i : Fin n) (x y : Word n) (j : Fin n) :
+    phase b i x j≠phase b i y j → x j≠y j := by
+  intro no eq
+  apply no
+  cases b <;> by_cases h:j=i <;> simp [phase,flip,h,eq] at *
+private def pin (b : Bool) (i : Fin n) : Word n := if b then flip (zero n) i else zero n
+private theorem pinPar (b : Bool) (i : Fin n) : par (pin b i)=b := by cases b <;> simp [pin,par_flip,par0]
+abbrev Boards (m n : Nat) := Word m × Word n
+abbrev Tree (m n : Nat) := Prot (Boards m n) (Boards m n) (Sum (Fin m) (Fin n))
+def bit (x : Boards m n) : Sum (Fin m) (Fin n) → Bool := Sum.elim x.1 x.2
+def branchOK (b : Bool) (p : Tree m n) :=
+  ∀ x y : Boards m n, par x.1=b → par x.2=(!b) → par y.1=par y.2 →
+    bit x (p.run x y) ≠ bit y (p.run x y)
+
+/-- A subtree reached after transmitting one block parity pays for a full
+parity protocol on each block, even with unrestricted subsequent questions. -/
+theorem xorBranch (p : Tree m n) (b : Bool) (i : Fin m) (j : Fin n)
+    (hm : hard m K) (hn : hard n L) (ok : branchOK b p) : K+L ≤ p.leaves := by
+  let A (x : Word m) : Boards m n := (phase b i x,pin (!b) j)
+  have mprice : K≤count p leftL := by
+    apply price p A A leftL hm i
+    intro x y xo ye
+    have a:=ok (A x) (A y) (by cases b <;> simp [A,phasePar,xo]) (pinPar _ _)
+      (by cases b <;> simp [A,phasePar,pinPar,ye])
+    cases e:p.run (A x) (A y) with
+    | inl u => exact ⟨u,rfl,phaseNe b i x y u (by simpa only [e,bit,Sum.elim_inl,A] using a)⟩
+    | inr v => simp [e,bit,A] at a
+  let B (x : Word n) : Boards m n := (pin b i,phase (!b) j x)
+  have nprice : L≤count p rightL := by
+    apply price p B B rightL hn j
+    intro x y xo ye
+    have a:=ok (B x) (B y) (pinPar _ _) (by cases b <;> simp [B,phasePar,xo])
+      (by cases b <;> simp [B,phasePar,pinPar,ye])
+    cases e:p.run (B x) (B y) with
+    | inl v => simp [e,bit,B] at a
+    | inr u => exact ⟨u,rfl,phaseNe (!b) j x y u (by simpa only [e,bit,Sum.elim_inr,B] using a)⟩
+  exact (Nat.add_le_add mprice nprice).trans_eq (twoPrices p)
+
+/-- An XOR opening on a nonempty two-block input forces two disjoint
+copies of both parity minima in the physical binary protocol. -/
+theorem xorOpening (p q : Tree m n) (i : Fin m) (j : Fin n) (hm : hard m K) (hn : hard n L)
+    (ok : ∀ x y : Boards m n,par x.1≠par x.2 → par y.1=par y.2 →
+       bit x ((Prot.alice (fun z : Boards m n => par z.1) p q).run x y)≠
+       bit y ((Prot.alice (fun z : Boards m n => par z.1) p q).run x y)) :
+    2*(K+L) ≤ (Prot.alice (fun z : Boards m n => par z.1) p q).leaves := by
+  have a:=xorBranch p false i j hm hn (by
+    intro x y l r e
+    have z:=ok x y (by simp_all) e
+    simpa [Prot.run,l] using z)
+  have b:=xorBranch q true i j hm hn (by
+    intro x y l r e
+    have z:=ok x y (by simp_all) e
+    simpa [Prot.run,l] using z)
+  change 2*(K+L)≤p.leaves+q.leaves
+  omega
+end ParityTree.LabelMinor
