@@ -237,3 +237,72 @@ theorem diagonal (f : Word n → ℤ) (s : Word n) : hat (adj f) s=eigen s*hat f
   rw [←hs]
   simp only [flip_twice,flip_char,Finset.mul_sum,mul_assoc]
 end ParityTree.Walsh
+namespace ParityTree.Walsh
+private def noneNine : Word 9 := fun _ => false
+private def allNine : Word 9 := fun _ => true
+private def unitNine (i : Fin 9) : Word 9 := fun j => decide (j=i)
+private def coNine (i : Fin 9) : Word 9 := fun j => decide (j≠i)
+private def hit (s t : Word 9) : ℤ := if s=t then 1 else 0
+private def extra (s : Word 9) : ℤ := 80*(hit s noneNine+hit s allNine) +
+    48*∑ i, (hit s (unitNine i)+hit s (coNine i))
+private theorem modes : ∀ s : Word 9,1+extra s≤(eigen s)^2 := by decide +kernel
+private theorem at_zero : ∀ x : Word 9, chi noneNine x=1 := by decide +kernel
+private theorem at_all : ∀ x : Word 9,chi allNine x=signZ (par x) := by decide +kernel
+private theorem at_unit : ∀ (i : Fin 9) (x : Word 9),chi (unitNine i) x=signZ (x i) := by decide +kernel
+private theorem at_co : ∀ (i : Fin 9) (x : Word 9),chi (coNine i) x=signZ (par x)*signZ (x i) := by decide +kernel
+
+theorem nine_modes (f : Word 9 → ℤ) :
+    512*(∑ x,(f x)^2)+80*((hat f noneNine)^2+(hat f allNine)^2)+
+      48*∑ i, ((hat f (unitNine i))^2+(hat f (coNine i))^2) ≤
+    512*∑ y,(adj f y)^2 := by
+  classical
+  let z (s : Word 9) := (hat f s)^2
+  have hitSum (t : Word 9) : (∑ s,hit s t*z s)=z t := by simp [hit,ite_mul]
+  have fsum : (∑ s,z s) = 512*∑ x,(f x)^2 := by simpa only [z] using parseval f
+  have both (i : Fin 9) : (∑ s,(hit s (unitNine i)+hit s (coNine i))*z s)=z (unitNine i)+z (coNine i) := by
+    simp only [add_mul,Finset.sum_add_distrib,hitSum]
+  have prod : (∑ s,(1+extra s)*z s)=
+      512*(∑ x,(f x)^2)+80*(z noneNine+z allNine)+48*∑ i,(z (unitNine i)+z (coNine i)) := by
+    simp only [extra,add_mul,one_mul,mul_assoc,Finset.sum_add_distrib,←Finset.mul_sum,hitSum,fsum]
+    congr 1
+    congr 1
+    simp_rw [Finset.sum_mul]
+    rw [Finset.sum_comm]
+    simp only [both]
+  have le:=Finset.sum_le_sum (s:=Finset.univ) (fun s _ => mul_le_mul_of_nonneg_right (modes s) (sq_nonneg (hat f s)))
+  change (∑ s,(1+extra s)*z s)≤_ at le
+  rw [prod] at le
+  have eq : (∑ s,(eigen s)^2*(hat f s)^2) = 512*∑ y,(adj f y)^2 := by
+    simp only [←mul_pow,←diagonal]
+    exact parseval (adj f)
+  exact le.trans_eq eq
+
+def indicator (A : Finset (Word 9)) (x : Word 9) : ℤ := if x∈A then 1 else 0
+private theorem hat_at (A : Finset (Word 9)) (s : Word 9) : hat (indicator A) s=∑ x∈A,chi s x := by
+  classical
+  simp [hat,indicator,mul_ite,Finset.sum_ite_mem]
+def bias (A : Finset (Word 9)) (i : Fin 9) : ℤ := (A.card:ℤ)-2*((A.filter (fun x => x i=true)).card:Nat)
+
+theorem nine_physical_spectral (A : Finset (Word 9)) (oddSide : ∀ x∈A,par x=true) :
+    256*(A.card:ℤ)+80*(A.card:ℤ)^2+48*(∑ i,(bias A i)^2) ≤
+      256*∑ y,(adj (indicator A) y)^2 := by
+  classical
+  let f:=indicator A
+  have sumf : (∑ x,(f x)^2)=(A.card:ℤ) := by simp [f,indicator,ite_pow,Finset.sum_boole]
+  have zero : hat f noneNine=(A.card:ℤ) := by rw [hat_at];simp only [at_zero,Finset.sum_const,Int.nsmul_eq_mul,one_mul,mul_one]
+  have all : hat f allNine=-(A.card:ℤ) := by
+    rw [hat_at]
+    calc
+      _ = ∑ _x∈A,(-1:ℤ) := Finset.sum_congr rfl (fun x hx => by rw [at_all,oddSide x hx];rfl)
+      _ = _ := by simp
+  have unit (i : Fin 9) : hat f (unitNine i)=bias A i := by
+    have pt (x : Word 9) : signZ (x i)=1-2*(if x i=true then 1 else 0) := by cases e:x i <;> decide
+    rw [hat_at];simp only [at_unit,pt,Finset.sum_sub_distrib,←Finset.mul_sum,Finset.sum_boole]
+    simp [bias]
+  have co (i : Fin 9) : hat f (coNine i) = -(bias A i) := by
+    rw [←unit,hat_at,hat_at,←Finset.sum_neg_distrib]
+    exact Finset.sum_congr rfl (fun x hx => by rw [at_co,at_unit,oddSide x hx];simp [signZ])
+  have z:=nine_modes f
+  simp only [zero,all,unit,co,sumf,neg_sq,←two_mul,←Finset.mul_sum] at z
+  linarith
+end ParityTree.Walsh
