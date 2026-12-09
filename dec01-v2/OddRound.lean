@@ -927,201 +927,465 @@ theorem signed_shrink_coefficient (c : ℝ)
 
 end ParityTree
 namespace ParityTree
-open AndreevFloor
 
-/-- With d=2^m and d≤k≤2d, this binary signed parity formula has exactly 3dk−2d² leaves. -/
-theorem near_parity (m : ℕ) (S : Finset (Fin n)) (lo : 2^m ≤ S.card) (hi : S.card ≤ 2*2^m) :
-    ∃ f : DMFormula n, f.leaves + 2*(2^m)^2 = 3*(2^m)*S.card ∧ ∀ x, f.eval x = partParity S x := by
+private def odd3 (i : Fin 4) (j : Fin 3) : Bool :=
+  decide (i.val = j.val ∨ i.val = 3)
+private def even3 (i : Fin 4) (j : Fin 3) : Bool := !(odd3 i j)
+private def missingBit (i j : Fin 4) : Fin 3 :=
+  if odd3 i 0 ≠ even3 j 0 then 0 else if odd3 i 1 ≠ even3 j 1 then 1 else 2
+private def crossing (A B : Finset (Fin 4)) :=
+  (A ×ˢ B).filter (fun e => e.1 ≠ e.2)
+
+private theorem smallMass (t : Prot (Fin 4) (Fin 4) (Fin 3)) (A B : Finset (Fin 4))
+    (ok : ∀ i ∈ A, ∀ j ∈ B, i ≠ j → t.run i j = missingBit i j) :
+    (crossing A B).card^2 ≤ t.leaves*A.card*B.card := by
+  have lu : ∀ i j k : Fin 4, i≠j → i≠k → missingBit i j = missingBit i k → j=k := by decide
+  have ru : ∀ i j k : Fin 4, i≠k → j≠k → missingBit i k = missingBit j k → i=j := by decide
+  apply mass Prod.fst Prod.snd (fun e => missingBit e.1 e.2) t
+  · intro e he
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp he).1).1
+  · intro e he
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp he).1).2
+  · intro e he
+    obtain ⟨p,h⟩ := Finset.mem_filter.mp he
+    obtain ⟨i,j⟩ := Finset.mem_product.mp p
+    exact ok _ i _ j h
+  · rintro ⟨i,j⟩ h₁ ⟨i',k⟩ h₂ rfl h
+    exact Prod.ext rfl (lu _ _ _ (Finset.mem_filter.mp h₁).2 (Finset.mem_filter.mp h₂).2 h)
+  · rintro ⟨i,k⟩ h₁ ⟨j,k'⟩ h₂ rfl h
+    exact Prod.ext (ru _ _ _ (Finset.mem_filter.mp h₁).2 (Finset.mem_filter.mp h₂).2 h) rfl
+
+private theorem roundSplit (a b l r : ℕ) (ab : a+b=4) (p : 0<l) (q : 0<r)
+    (left : (3*a)^2 ≤ l*a*4) (right : (3*b)^2 ≤ r*b*4) : 10 ≤ l+r := by
+  have ha : a≤4 := by omega
+  have hb : b≤4 := by omega
+  interval_cases a <;> interval_cases b <;> norm_num at * <;> omega
+
+private theorem treePos (t : Prot X Y O) : 0 < t.leaves := by
+  induction t <;> simp_all [Prot.leaves] <;> omega
+
+private theorem threeTree (t : Prot (Fin 4) (Fin 4) (Fin 3))
+    (h : ∀ i j, i ≠ j → t.run i j = missingBit i j) : 10 ≤ t.leaves := by
+  let U := (Finset.univ : Finset (Fin 4))
+  have cu : U.card = 4 := by decide
+  have count : ∀ (A : Finset (Fin 4)), (crossing A U).card=3*A.card ∧
+      (crossing U A).card=3*A.card := by decide
+  cases t with
+  | leaf o =>
+    have diff : ∀ o : Fin 3, ∃ i j, i≠j ∧ missingBit i j ≠ o := by decide
+    obtain ⟨i,j,ne,bad⟩ := diff o
+    exact False.elim (bad (h i j ne).symm)
+  | alice q l r =>
+    let A := U.filter (fun i => q i=false)
+    let B := U.filter (fun i => q i=true)
+    have h₀ := smallMass l A U (fun i hi j _ ne => by
+      simpa only [Prot.run,(Finset.mem_filter.mp hi).2,Bool.false_eq_true,if_false] using h i j ne)
+    have h₁ := smallMass r B U (fun i hi j _ ne => by
+      simpa only [Prot.run,(Finset.mem_filter.mp hi).2,if_true] using h i j ne)
+    rw [(count A).1,cu] at h₀
+    rw [(count B).1,cu] at h₁
+    exact roundSplit _ _ _ _ ((splitCard U q).trans cu) (treePos l) (treePos r) h₀ h₁
+  | bob q l r =>
+    let A := U.filter (fun i => q i=false)
+    let B := U.filter (fun i => q i=true)
+    have h₀ := smallMass l U A (fun i _ j hj ne => by
+      simpa only [Prot.run,(Finset.mem_filter.mp hj).2,Bool.false_eq_true,if_false] using h i j ne)
+    have h₁ := smallMass r U B (fun i _ j hj ne => by
+      simpa only [Prot.run,(Finset.mem_filter.mp hj).2,if_true] using h i j ne)
+    rw [(count A).2,cu,mul_right_comm] at h₀
+    rw [(count B).2,cu,mul_right_comm] at h₁
+    exact roundSplit _ _ _ _ ((splitCard U q).trans cu) (treePos l) (treePos r) h₀ h₁
+
+/-- Rounding the two first-message edge-mass bounds rules out a nine-leaf
+protocol for the three-bit parity relation. -/
+theorem khrap_three (P : Prot (Word 3) (Word 3) (Fin 3)) (h : Solves P (KW par)) :
+    10 ≤ P.leaves := by
+  have unique : ∀ (i j : Fin 4) (k : Fin 3), i≠j → odd3 i k ≠ even3 j k → k=missingBit i j := by decide
+  have good : ∀ i j : Fin 4, i≠j → KW par (odd3 i) (even3 j) (missingBit i j) := by
+    unfold KW
+    decide
+  let Q := remap P odd3 even3 id
+  have q := threeTree Q (fun i j ne => by
+    have answer := (h (odd3 i) (even3 j) ⟨_,good i j ne⟩).2.2
+    simpa only [Q,remap_run,id_eq] using unique i j _ ne answer)
+  simpa only [Q,remap_cost] using q
+
+end ParityTree
+namespace ParityTree
+open AndreevFloor.BlockHit
+
+private def aliveSet (r : Fin n → Option Bool) : Finset (Fin n) :=
+  Finset.univ.filter (fun i => r i = none)
+
+/-- Exact probability of a prescribed set of free bits. -/
+theorem live_set_mass (p : ℝ) (S : Finset (Fin n)) :
+    (∑ r : Fin n → Option Bool, if aliveSet r = S then allWeight p r else 0) =
+      p^S.card * (1-p)^(n-S.card) := by
   classical
-  induction m generalizing S with
-  | zero =>
-    have card : S.card = 1 ∨ S.card = 2 := by
-      change 1 ≤ S.card at lo
-      change S.card ≤ 2 at hi
-      omega
-    rcases card with one | two
-    · obtain ⟨f,sz,ev⟩ := balanced_parity 0 S (by simpa using one)
-      exact ⟨f,by norm_num [sz,one],ev⟩
-    · obtain ⟨f,sz,ev⟩ := balanced_parity 1 S (by simpa using two)
-      exact ⟨f,by norm_num [sz,two],ev⟩
-  | succ m ih =>
-    rw [pow_succ] at lo hi
-    obtain ⟨A,hAS,hA⟩ := Finset.exists_subset_card_eq (s:=S) (n:=S.card/2) (by omega)
-    let B := S \ A
-    have sumAB : A.card+B.card = S.card := by
-      dsimp [B]
-      rw [Finset.card_sdiff_of_subset hAS]
-      omega
-    obtain ⟨F,hF,vF⟩ := ih A (by omega) (by omega)
-    obtain ⟨G,hG,vG⟩ := ih B (by omega) (by omega)
-    refine ⟨.or (.and F (dual G)) (.and (dual F) G),?_,?_⟩
-    · simp only [DMFormula.leaves,dual_cost,pow_succ (2:ℕ) m]
-      rw [←sumAB]
-      nlinarith only [hF,hG]
-    intro x
-    let P := fun i : Fin n => x i = true
-    have union : (A.filter P) ∪ (B.filter P) = S.filter P := by
+  let allowed (i : Fin n) (t : Option Bool) := (i ∈ S ↔ t = none)
+  let factor (i : Fin n) (t : Option Bool) : ℝ := if allowed i t then atom p t else 0
+  have product (r : Fin n → Option Bool) : (∏ i, factor i (r i)) =
+      if aliveSet r = S then allWeight p r else 0 := by
+    by_cases ok : aliveSet r = S
+    · have h (i : Fin n) : allowed i (r i) := by
+        dsimp only [allowed]
+        rw [←ok]
+        simp [aliveSet]
+      simp only [factor,h,ite_true,ok,allWeight]
+    · have wrong : ∃ i, ¬allowed i (r i) := by
+        by_contra! h
+        apply ok
+        ext i
+        simpa [aliveSet] using (h i).symm
+      obtain ⟨i,hi⟩ := wrong
+      rw [if_neg ok]
+      exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [factor,hi])
+  simp_rw [←product]
+  rw [←Fintype.prod_sum]
+  have sums (i : Fin n) : (∑ t, factor i t) = if i ∈ S then p else 1-p := by
+    by_cases h : i ∈ S <;> simp [factor,allowed,h,atom] <;> ring
+  simp_rw [sums]
+  rw [Finset.prod_ite,Finset.prod_const,Finset.prod_const]
+  have l : Finset.univ.filter (fun i => i ∈ S) = S := by ext; simp
+  have r : Finset.univ.filter (fun i => i ∉ S) = Finset.univ \ S := by ext; simp
+  rw [l,r,Finset.card_sdiff_of_subset (Finset.subset_univ S)]
+  simp
+
+/-- Exact probability that k of the n independently restricted coordinates survive. -/
+theorem live_count_mass (p : ℝ) (n k : ℕ) :
+    (∑ r : Fin n → Option Bool, if (aliveSet r).card = k then allWeight p r else 0) =
+      (n.choose k : ℝ)*p^k*(1-p)^(n-k) := by
+  classical
+  let A := (Finset.univ : Finset (Fin n)).powersetCard k
+  have choices (r : Fin n → Option Bool) :
+      (if (aliveSet r).card = k then allWeight p r else 0) =
+      ∑ S ∈ A, if aliveSet r = S then allWeight p r else 0 := by
+    by_cases h : (aliveSet r).card = k <;> simp [A,h,Finset.mem_powersetCard]
+  simp_rw [choices]
+  rw [Finset.sum_comm]
+  calc
+    _ = ∑ _S ∈ A, p^k*(1-p)^(n-k) := by
+      apply Finset.sum_congr rfl
+      intro S h
+      rw [live_set_mass, (Finset.mem_powersetCard.mp h).2]
+    _ = _ := by simp [A,Finset.card_powersetCard,mul_assoc]
+end ParityTree
+
+namespace ParityTree
+open AndreevFloor
+private theorem residual_strict {n k : ℕ} (f : AndreevFloor.DMFormula n)
+    (whereAt : Fin n → Option (Fin k)) (fixed : Word n) (sign : Bool)
+    (computes : ∀ x : Word k, f.eval (fillFree whereAt fixed x) =
+      if sign then par x else !(par x)) :
+    k^2 + (if k=3 then 1 else 0) ≤ f.leaves := by
+  by_cases hk : k = 0
+  · subst k
+    simp
+  let fallback : Fin k := ⟨0,by omega⟩
+  let sectionF := fillFree whereAt fixed
+  let label := fun i : Fin n => (whereAt i).getD fallback
+  let F : AndreevFloor.DMFormula n := if sign then f else dual f
+  have hc (x : Word k) : F.eval (sectionF x) = par x := by
+    cases hs : sign <;> simp [F,sectionF,dual_eval,computes,hs]
+  have cost : F.leaves = f.leaves := by cases hs : sign <;> simp [F,dual_cost,hs]
+  let T := remap (dmTree F) sectionF sectionF label
+  have good : Solves T (KW par) := by
+    intro x y witness
+    obtain ⟨i,hx,hy,_⟩ := witness
+    have d := dm_correct F (sectionF x) (sectionF y) ((hc x).trans hx) ((hc y).trans hy)
+    refine ⟨hx,hy,?_⟩
+    rw [show T.run x y = label ((dmTree F).run (sectionF x) (sectionF y)) from remap_run _ _ _ _ _ _]
+    cases hw : whereAt ((dmTree F).run (sectionF x) (sectionF y)) with
+    | none =>
+      exfalso
+      apply d
+      change fillFree whereAt fixed x _ = fillFree whereAt fixed y _
+      simp only [fillFree,hw]
+    | some j =>
+      simpa only [label,hw,Option.getD_some] using
+        (show x j ≠ y j from by
+          intro eq
+          apply d
+          change fillFree whereAt fixed x _ = fillFree whereAt fixed y _
+          simp only [fillFree,hw,eq])
+  have general (m : ℕ) (Q : Prot (Word m) (Word m) (Fin m)) (hq : Solves Q (KW par)) :
+      m^2 + (if m=3 then 1 else 0) ≤ Q.leaves := by
+    by_cases hm : m=3
+    · subst m
+      simpa using khrap_three Q hq
+    · simpa [hm] using khrap m Q hq
+  simpa only [T,remap_cost,dm_cost,cost] using general k T good
+
+private theorem clamp_strict (r : Fin n → Option Bool) (out : AndreevFloor.Output n)
+    (computes : ∀ x, value out x = par (clamp r x)) :
+    ((Finset.univ.filter (fun i => r i = none)).card)^2 + (if (Finset.univ.filter (fun i => r i = none)).card=3 then 1 else 0) ≤ price out := by
+  classical
+  let L := Finset.univ.filter (fun i => r i = none)
+  let T := Finset.univ.filter (fun i => r i = some true)
+  let e : L ≃ Fin L.card := Finset.equivFinOfCardEq rfl
+  let emb : Fin L.card ↪ Fin n := e.symm.toEmbedding.trans ⟨Subtype.val,Subtype.val_injective⟩
+  let loc (i : Fin n) : Option (Fin L.card) := if h : i ∈ L then some (e ⟨i,h⟩) else none
+  let fixed (i : Fin n) := (r i).getD false
+  let lift := fillFree loc fixed
+  let sign := decide (T.card % 2 = 0)
+  have parity (x : Word L.card) :
+      par (clamp r (lift x)) = if sign then par x else !(par x) := by
+    let A := (Finset.univ.filter (fun i => x i = true)).map emb
+    have memA (i : Fin n) : i ∈ A ↔ ∃ h : i ∈ L, x (e ⟨i,h⟩) = true := by
+      constructor
+      · intro hi
+        obtain ⟨j,hj,rfl⟩ := Finset.mem_map.mp hi
+        have hval : emb j ∈ L := (e.symm j).property
+        refine ⟨hval, ?_⟩
+        have eq : (⟨emb j,hval⟩ : L) = e.symm j := rfl
+        simpa [eq] using (Finset.mem_filter.mp hj).2
+      · rintro ⟨hi,hx⟩
+        exact Finset.mem_map.mpr ⟨e ⟨i,hi⟩,by simp [hx],by simp [emb]⟩
+    have split : Finset.univ.filter (fun i => clamp r (lift x) i = true) = T ∪ A := by
       ext i
-      by_cases ha : i ∈ A
-      · simp [ha,hAS ha,B]
-      · simp [ha,B]
-    have disj : Disjoint (A.filter P) (B.filter P) := by
-      refine Finset.disjoint_left.mpr ?_
+      rw [Finset.mem_filter,Finset.mem_union,memA]
+      simp only [Finset.mem_univ,true_and]
+      cases hi : r i with
+      | none =>
+        have hl : i ∈ L := by simp [L,hi]
+        simp [T,clamp,lift,fillFree,loc,hi,hl]
+      | some b =>
+        have hl : i ∉ L := by simp [L,hi]
+        cases b <;> simp [T,clamp,hi,hl]
+    have disj : Disjoint T A := Finset.disjoint_left.mpr (by
       intro i hi hj
-      exact (Finset.mem_sdiff.mp (Finset.mem_filter.mp hj).1).2 (Finset.mem_filter.mp hi).1
-    have sum := Finset.card_union_of_disjoint disj
-    rw [union] at sum
-    simp only [AndreevFloor.DMFormula.eval,dual_eval,vF,vG,partParity]
-    change ((decide ((A.filter P).card % 2 = 1) && !(decide ((B.filter P).card % 2 = 1))) ||
-      (!(decide ((A.filter P).card % 2 = 1)) && decide ((B.filter P).card % 2 = 1))) =
-      decide ((S.filter P).card % 2 = 1)
-    by_cases ha : (A.filter P).card % 2 = 1 <;> by_cases hb : (B.filter P).card % 2 = 1
+      obtain ⟨hl,_⟩ := (memA i).mp hj
+      have t := (Finset.mem_filter.mp hi).2
+      have l := (Finset.mem_filter.mp hl).2
+      rw [l] at t
+      contradiction)
+    have count := congrArg Finset.card split
+    rw [Finset.card_union_of_disjoint disj] at count
+    simp only [A,Finset.card_map] at count
+    unfold par
+    by_cases h : T.card % 2 = 0 <;> by_cases v : (Finset.univ.filter (fun i => x i = true)).card % 2 = 1
     all_goals first
-      | have hs : (S.filter P).card % 2 = 1 := by omega
-        simp [ha,hb,hs]
-      | have hs : (S.filter P).card % 2 ≠ 1 := by omega
-        simp [ha,hb,hs]
-
-private theorem dyadic_interval (k : ℕ) (positive : 0 < k) : ∃ m : ℕ, 2^m ≤ k ∧ k ≤ 2*2^m := by
-  induction k with
-  | zero => omega
-  | succ k ih =>
-    by_cases z : k=0
-    · subst k
-      exact ⟨0,by decide,by decide⟩
-    obtain ⟨m,lo,hi⟩ := ih (by omega)
-    by_cases continues : k+1 ≤ 2*2^m
-    · exact ⟨m,by omega,continues⟩
-    · refine ⟨m+1,?_,?_⟩ <;> rw [pow_succ] <;> omega
-
-/-- A residual parity on k positive live inputs has a formula costing at most 9k²/8. -/
-theorem parity_upper (S : Finset (Fin n)) (h : 0 < S.card) :
-    ∃ f : DMFormula n, 8*f.leaves ≤ 9*S.card^2 ∧ ∀ x, f.eval x = partParity S x := by
-  obtain ⟨m,lo,hi⟩ := dyadic_interval _ h
-  obtain ⟨f,price,ev⟩ := near_parity m S lo hi
-  refine ⟨f,?_,ev⟩
-  let d : ℕ := 2^m
-  change f.leaves + 2*d^2 = 3*d*S.card at price
-  zify at price ⊢
-  nlinarith only [price, sq_nonneg (3*(S.card:ℤ)-4*(d:ℤ))]
+      | have w : (Finset.univ.filter (fun i => clamp r (lift x) i = true)).card % 2 = 1 := by omega
+        simp [h,v,w,sign]
+      | have w : (Finset.univ.filter (fun i => clamp r (lift x) i = true)).card % 2 ≠ 1 := by omega
+        simp [h,v,w,sign]
+  have ok (x : Word L.card) := (computes (lift x)).trans (parity x)
+  cases out with
+  | form f => exact residual_strict f loc fixed sign ok
+  | fixed b =>
+    by_cases h : L.card = 0
+    · change L.card^2 + (if L.card=3 then 1 else 0) ≤ 0
+      simp [h]
+    let i : Fin L.card := ⟨0,by omega⟩
+    let x : Word L.card := fun _ => false
+    have v := ok x
+    have w := ok (flip x i)
+    simp only [value,par_flip] at v w
+    have opposite (s t : Bool) : (if s then t else !t) ≠ (if s then !t else t) := by
+      cases s <;> cases t <;> decide
+    simp only [Bool.not_not] at w
+    exact False.elim (opposite sign (par x) (v.symm.trans w))
 end ParityTree
 namespace ParityTree
 open AndreevFloor AndreevFloor.BlockHit
 
-private theorem clamped_parts (r : Fin n → Option Bool) :
-    ∃ b : Bool, ∀ x, par (clamp r x) = if b then partParity (Finset.univ.filter (fun i => r i = none)) x
-      else !(partParity (Finset.univ.filter (fun i => r i = none)) x) := by
+set_option maxRecDepth 4096
+
+/-- The expected least signed formula cost at width 32. -/
+@[irreducible] noncomputable def expected32 (p : ℝ) (F : DMFormula 32) : ℝ :=
+  ∑ r : Fin 32 → Option Bool, allWeight p r * (leastResidual F r : ℝ)
+
+private theorem expected32_eq (p : ℝ) (F : DMFormula 32) :
+    expected32 p F = ∑ r : Fin 32 → Option Bool, allWeight p r * (leastResidual F r : ℝ) := by
+  unfold expected32 <;> rfl
+
+private theorem joinBound (a b c : ℝ) (ab : a < b) (bc : b ≤ c) : a < c := lt_of_lt_of_le ab bc
+
+private theorem decreaseCoefficient (t z : ℝ) (positive : 0 < t)
+    (bound : (121/100:ℝ)*t < z) : ((1+Real.sqrt 2)/2)*t < z := by
+  have co : (1+Real.sqrt 2)/2 < (121/100:ℝ) := by
+    nlinarith only [Real.sq_sqrt (by norm_num : (0:ℝ) ≤ 2), sq_nonneg (Real.sqrt 2 - 71/50)]
+  exact lt_trans (mul_lt_mul_of_pos_right co positive) bound
+
+/-- At width 32 and live probability 1/16, the balanced parity formula disproves
+even the larger constant 121/100 in the quadratic shrinkage inequality. -/
+theorem finite_counterexample :
+    ∃ F : DMFormula 32, F.leaves = 1024 ∧
+      (121/100:ℝ)*((1/16:ℝ)^2*F.leaves+1) <
+      expected32 (1/16) F := by
   classical
-  let L := Finset.univ.filter (fun i => r i = none)
-  let T := Finset.univ.filter (fun i => r i = some true)
-  refine ⟨decide (T.card % 2 = 0),?_⟩
-  intro x
-  let A := L.filter (fun i => x i = true)
-  let P := Finset.univ.filter (fun i => clamp r x i = true)
-  have split : P = T ∪ A := by
-    apply Finset.ext
-    intro i
-    change i ∈ (Finset.univ.filter (fun j : Fin n => clamp r x j = true)) ↔ i ∈ T ∪ A
-    rw [Finset.mem_filter,Finset.mem_union]
-    have tm : i ∈ T ↔ r i = some true := by
-      change i ∈ (Finset.univ.filter (fun j : Fin n => r j = some true)) ↔ _
-      rw [Finset.mem_filter]
-      simp only [Finset.mem_univ,true_and]
-    have lm : i ∈ L ↔ r i = none := by
-      change i ∈ (Finset.univ.filter (fun j : Fin n => r j = none)) ↔ _
-      rw [Finset.mem_filter]
-      simp only [Finset.mem_univ,true_and]
-    have am : i ∈ A ↔ r i = none ∧ x i = true := by
-      change i ∈ L.filter (fun j => x j = true) ↔ _
-      rw [Finset.mem_filter,lm]
-    rw [tm,am]
-    simp only [Finset.mem_univ,true_and,clamp]
-    cases z : r i with
-    | none => simp
-    | some b => cases b <;> simp
-  have disj : Disjoint T A := Finset.disjoint_left.mpr (by
-    intro i hi hj
-    have n := (Finset.mem_filter.mp (Finset.mem_filter.mp hj).1).2
-    have t := (Finset.mem_filter.mp hi).2
-    change r i = none at n
-    change r i = some true at t
-    rw [n] at t
-    contradiction)
-  have count : P.card = T.card + A.card := by rw [split,Finset.card_union_of_disjoint disj]
-  change decide (P.card % 2 = 1) = if decide (T.card % 2 = 0) then decide (A.card % 2 = 1) else !(decide (A.card % 2 = 1))
-  by_cases t : T.card % 2 = 0 <;> by_cases a : A.card % 2 = 1
-  all_goals first
-    | have h : P.card % 2 = 1 := by omega
-      simp [t,a,h]
-    | have h : P.card % 2 ≠ 1 := by omega
-      simp [t,a,h]
+  obtain ⟨F,sz,ev⟩ := balanced_parity 5 (Finset.univ : Finset (Fin 32)) (by simp)
+  have size : F.leaves = 1024 := sz
+  refine ⟨F,size,?_⟩
+  let p : ℝ := 1/16
+  have within (r : Fin 32 → Option Bool) :
+      ((aliveSet r).card : ℝ)^2 + (if (aliveSet r).card = 3 then 1 else 0) ≤
+          (leastResidual F r : ℝ) := by
+    obtain ⟨out,cost,h⟩ := least_attained F r
+    have wh := clamp_strict r out (fun x => (h x).trans (ev _))
+    rw [cost] at wh
+    change (aliveSet r).card^2 + (if (aliveSet r).card=3 then 1 else 0) ≤ leastResidual F r at wh
+    by_cases three : (aliveSet r).card=3 <;> simp only [three,ite_true,ite_false,reduceCtorEq] at wh ⊢ <;> exact_mod_cast wh
+  have pos (r : Fin 32 → Option Bool) : 0 ≤ allWeight p r :=
+    Finset.prod_nonneg (fun i _ => by cases h : r i <;> norm_num [atom,p])
+  have lower := Finset.sum_le_sum (s:=Finset.univ) (fun r _ => mul_le_mul_of_nonneg_left (within r) (pos r))
+  have split (r : Fin 32 → Option Bool) :
+      allWeight p r * ((if (aliveSet r).card=3 then 1 else 0):ℝ) =
+      if (aliveSet r).card=3 then allWeight p r else 0 := by split <;> simp_all
+  simp_rw [mul_add,split] at lower
+  rw [Finset.sum_add_distrib,live_count_mass] at lower
+  have moment := second_live_moment p 32
+  change (∑ r : Fin 32 → Option Bool, allWeight p r * (((aliveSet r).card : ℝ)^2)) = _ at moment
+  rw [moment] at lower
+  let bound : ℝ := (p*32)^2+(p*32)*(1-p)+(Nat.choose 32 3 : ℝ)*p^3*(1-p)^(32-3:ℕ)
+  rw [←expected32_eq p F] at lower
+  change bound ≤ expected32 p F at lower
+  have comparison : (121/100:ℝ)*(p^2*F.leaves+1) < bound := by
+    have count : Nat.choose 32 3 = 4960 := by decide
+    rw [size]
+    norm_num [bound,p,count]
+  change (121/100:ℝ)*(p^2*F.leaves+1) < expected32 p F
+  exact joinBound ((121/100:ℝ)*(p^2*F.leaves+1)) bound (expected32 p F) comparison lower
 
-private theorem least_upper (f : DMFormula n) (sign : Bool)
-    (ev : ∀ x, f.eval x = if sign then par x else !(par x)) (r : Fin n → Option Bool) :
-    8*leastResidual f r ≤ 9*((Finset.univ.filter (fun i => r i = none)).card)^2 := by
-  classical
-  let L := Finset.univ.filter (fun i => r i = none)
-  obtain ⟨b,h⟩ := clamped_parts r
-  let s := (sign == b)
-  have wh (x : Word n) : f.eval (clamp r x) = if s then partParity L x else !(partParity L x) := by
-    rw [ev,h]
-    cases sign <;> cases b <;> simp [s,L]
-  by_cases empty : L = ∅
-  · have rep : representsCost f r 0 := by
-      refine ⟨.fixed (!s),rfl,?_⟩
-      intro x
-      rw [wh,empty]
-      cases s <;> simp [value,partParity]
-    have le : leastResidual f r ≤ 0 := Nat.find_min' (cost_exists f r) rep
-    omega
-  · obtain ⟨G,cost,good⟩ := parity_upper L (Finset.card_pos.mpr (Finset.nonempty_iff_ne_empty.mpr empty))
-    let out := if s then G else dual G
-    have outCost : out.leaves = G.leaves := by cases a : s <;> simp [out,a,dual_cost]
-    have rep : representsCost f r out.leaves := by
-      refine ⟨.form out,rfl,?_⟩
-      intro x
-      rw [wh]
-      cases a : s <;> simp [out,a,value,good,dual_eval]
-    have le : leastResidual f r ≤ out.leaves := Nat.find_min' (cost_exists f r) rep
-    change 8*leastResidual f r ≤ 9*L.card^2
-    rw [outCost] at le
-    omega
+theorem earlier_coefficient_fails :
+    ∃ F : DMFormula 32, F.leaves = 1024 ∧
+      ((1+Real.sqrt 2)/2)*((1/16:ℝ)^2*F.leaves+1) <
+      expected32 (1/16) F := by
+  obtain ⟨F,h,c⟩ := finite_counterexample
+  have factor : 0 < (1/16:ℝ)^2*F.leaves+1 := by positivity
+  exact ⟨F,h,decreaseCoefficient ((1/16:ℝ)^2*F.leaves+1) (expected32 (1/16) F) factor c⟩
 
-private theorem quadratic_ceiling (t : ℝ) : (9/8:ℝ)*(t^2+t) ≤ (9*(1+Real.sqrt 2)/16)*(t^2+1) := by
-  let s := Real.sqrt 2
-  have hs : s^2 = 2 := Real.sq_sqrt (by norm_num)
-  have hpos : 0 ≤ s := Real.sqrt_nonneg _
-  have hs1 : 0 ≤ s-1 := by nlinarith only [hs,hpos,sq_nonneg (s-1)]
-  have product := mul_nonneg hs1 (sq_nonneg (t-1-s))
-  have eq : (1+s)*(t^2+1)-2*(t^2+t) = (s-1)*(t-1-s)^2 := by
-    linear_combination -(s-2*t+1)*hs
-  change (9/8:ℝ)*(t^2+t) ≤ (9*(1+s)/16)*(t^2+1)
-  linarith only [eq,product]
+end ParityTree
+namespace ParityTree
 
-/-- Every signed formula computing either parity polarity obeys a uniform quadratic
-least-residual bound with coefficient 9(1+√2)/16. -/
-theorem parity_sufficient (f : DMFormula n) (sign : Bool)
-    (ev : ∀ x, f.eval x = if sign then par x else !(par x)) (p : ℝ) (hp : 0 ≤ p) (hp1 : p ≤ 1) :
-    (∑ r : Fin n → Option Bool, allWeight p r * (leastResidual f r : ℝ)) ≤
-      (9*(1+Real.sqrt 2)/16)*(p^2*f.leaves+1) := by
-  have localPrice (r : Fin n → Option Bool) : (leastResidual f r : ℝ) ≤
-      (9/8:ℝ)*((Finset.univ.filter (fun i => r i = none)).card : ℝ)^2 := by
-    have q := least_upper f sign ev r
-    have z : (8:ℝ)*leastResidual f r ≤ 9*((Finset.univ.filter (fun i => r i = none)).card:ℝ)^2 := by exact_mod_cast q
-    linarith only [z]
-  have w (r : Fin n → Option Bool) : 0 ≤ allWeight p r := Finset.prod_nonneg (fun i _ => by
-    cases h : r i <;> simp only [atom] <;> linarith)
-  have upper := Finset.sum_le_sum (s:=Finset.univ) (fun r _ => mul_le_mul_of_nonneg_left (localPrice r) (w r))
-  have swap (a x : ℝ) : a*((9/8:ℝ)*x)=(9/8:ℝ)*(a*x) := by ring
-  simp_rw [swap] at upper
-  rw [←Finset.mul_sum, second_live_moment] at upper
-  have nonneg : 0 ≤ p*(n:ℝ) := by positivity
-  have loss := mul_nonneg nonneg hp
-  have relax : (9/8:ℝ)*((p*n)^2+(p*n)*(1-p)) ≤ (9/8:ℝ)*((p*n)^2+p*n) := by nlinarith only [loss]
-  have q := residual_parity f (fun i : Fin n => some i) (fun _ => false) sign (by
-    intro x
-    exact ev x)
-  have width : (n:ℝ)^2 ≤ f.leaves := by exact_mod_cast q
-  have window : (p*n)^2+1 ≤ p^2*f.leaves+1 := by nlinarith only [mul_le_mul_of_nonneg_left width (sq_nonneg p)]
-  exact upper.trans (relax.trans ((quadratic_ceiling (p*n)).trans (mul_le_mul_of_nonneg_left window (by positivity))))
+private theorem oddCancel (m d : ℕ) (oddD : d % 2 = 1) (a l : ℕ) (eq : a*d = l*2^m) : 2^m ∣ a := by
+  induction m generalizing a l with
+  | zero => simp
+  | succ m ih =>
+    rw [pow_succ,←Nat.mul_assoc] at eq
+    have even : (a*d)%2=0 := by rw [eq]; simp
+    rw [Nat.mul_mod,oddD] at even
+    have ae : a = (a/2)*2 := by omega
+    have small : (a/2)*d=l*2^m := by rw [ae] at eq; nlinarith only [eq]
+    obtain ⟨b,hb⟩ := ih _ _ small
+    refine ⟨b,?_⟩
+    calc
+      a = (a/2)*2 := ae
+      _ = 2^(m+1)*b := by rw [hb,pow_succ]; ring
+
+private theorem oddRound (m k a b l r : ℕ) (oddK : k%2=1) (ab : a+b=2^m)
+    (lp : 0<l) (rp : 0<r) (left : (a*k)^2≤l*a*(2^m)) (right : (b*k)^2≤r*b*(2^m)) : k^2+1≤l+r := by
+  let H : ℕ := 2^m
+  have pos : 0<H := by dsimp [H]; positivity
+  have cancel (u v : ℕ) (bound : (u*k)^2≤v*u*H) : u*k^2 ≤ v*H := by
+    by_cases z : u=0
+    · simp [z]
+    by_contra! bad
+    have mult := Nat.mul_lt_mul_of_pos_left bad (by omega : 0<u)
+    nlinarith only [mult,bound]
+  have x := cancel _ _ left
+  have y := cancel _ _ right
+  change a+b=H at ab
+  by_contra! bad
+  have eq : l+r ≤ k^2 := by omega
+  have bound := Nat.mul_le_mul_right H eq
+  have mass : a*k^2+b*k^2 = H*k^2 := by rw [←Nat.add_mul,ab]
+  have ea : a*k^2=l*H := by nlinarith only [x,y,bound,mass]
+  have eb : b*k^2=r*H := by nlinarith only [x,y,bound,mass]
+  have odd : k^2%2=1 := by rw [pow_two,Nat.mul_mod,oddK]; decide
+  have dv := oddCancel m (k^2) odd a l ea
+  have pa : 0<a := by
+    by_contra! za
+    have az : a=0 := by omega
+    simp [az] at ea
+    rcases ea with h|h <;> omega
+  have pb : 0<b := by
+    by_contra! zb
+    have bz : b=0 := by omega
+    simp [bz] at eb
+    rcases eb with h|h <;> omega
+  have big : H ≤ a := Nat.le_of_dvd pa dv
+  omega
+
+private def shore (k : ℕ) (s : Bool) := (Finset.univ : Finset (Word k)).filter (fun x => par x = s)
+
+private theorem shoreCard (m : ℕ) (s : Bool) : (shore (m+1) s).card = 2^m := by
+  let i : Fin (m+1) := 0
+  have cross (b : Bool) : (shore (m+1) b).card ≤ (shore (m+1) (!b)).card := by
+    apply Finset.card_le_card_of_injOn (fun x => flip x i)
+    · intro x hx
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simp [par_flip,(Finset.mem_filter.mp hx).2]⟩
+    · intro x hx y hy h
+      simpa only [flip_twice] using congrArg (fun u => flip u i) h
+  have eq : (shore (m+1) false).card = (shore (m+1) true).card := Nat.le_antisymm (cross false) (cross true)
+  have total := splitCard (Finset.univ : Finset (Word (m+1))) par
+  change (shore (m+1) false).card + (shore (m+1) true).card = Finset.univ.card at total
+  have width : (Finset.univ : Finset (Word (m+1))).card = 2^(m+1) := by simp [Word,Fintype.card_pi_const]
+  rw [width,pow_succ] at total
+  cases s <;> omega
+
+private theorem sliceBound {k : ℕ} (s : Bool) (S : Finset (Word k)) (q : Prot (Word k) (Word k) (Fin k))
+    (members : ∀ x∈S, par x = s) (answers : ∀ x∈S, ∀ j, q.run x (flip x j)=j) :
+    (S.card*k)^2 ≤ q.leaves*S.card*(shore k (!s)).card := by
+  let E := S ×ˢ (Finset.univ : Finset (Fin k))
+  have h := mass (fun e : Word k × Fin k => e.1) (fun e => flip e.1 e.2) Prod.snd q E S (shore k (!s))
+    (fun _ hi => (Finset.mem_product.mp hi).1)
+    (fun e hi => Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [par_flip,members _ (Finset.mem_product.mp hi).1]⟩)
+    (fun e hi => answers _ (Finset.mem_product.mp hi).1 _)
+    (fun _ _ _ _ h₁ h₂ => Prod.ext h₁ h₂)
+    (fun p _ t _ h₁ h₂ => by
+      apply Prod.ext _ h₂
+      change flip p.1 p.2 = flip t.1 t.2 at h₁
+      change p.2 = t.2 at h₂
+      rw [←h₂] at h₁
+      simpa only [flip_twice] using congrArg (fun x => flip x p.2) h₁)
+  simpa [E] using h
+
+private theorem firstPrice (m : ℕ) (s : Bool) (q : Word (m+1) → Bool)
+    (L R : Prot (Word (m+1)) (Word (m+1)) (Fin (m+1)))
+    (valid : ∀ x, par x=s → ∀ j, (if q x then R.run x (flip x j) else L.run x (flip x j))=j)
+    (odd : (m+1)%2=1) : (m+1)^2+1 ≤ L.leaves+R.leaves := by
+  let D := shore (m+1) s
+  have sub (b : Bool) (t : Prot (Word (m+1)) (Word (m+1)) (Fin (m+1)))
+      (v : ∀ x, par x=s → q x=b → ∀ j, t.run x (flip x j)=j) :=
+    sliceBound s (D.filter (fun x => q x=b)) t
+      (fun x hx => (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).2)
+      (fun x hx => v x (Finset.mem_filter.mp (Finset.mem_filter.mp hx).1).2 (Finset.mem_filter.mp hx).2)
+  have l := sub false L (fun x hx b j => by simpa [b] using valid x hx j)
+  have r := sub true R (fun x hx b j => by simpa [b] using valid x hx j)
+  rw [shoreCard] at l r
+  exact oddRound _ _ _ _ _ _ odd ((splitCard D q).trans (shoreCard m s)) (treePos L) (treePos R) l r
+
+private def mirror {X Y O} : Prot X Y O → Prot Y X O
+  | .leaf o => .leaf o
+  | .alice q l r => .bob q (mirror l) (mirror r)
+  | .bob q l r => .alice q (mirror l) (mirror r)
+private theorem mirrorRun (t : Prot X Y O) (x : X) (y : Y) : (mirror t).run y x=t.run x y := by
+  induction t <;> simp [mirror,Prot.run,*]
+private theorem mirrorCost (t : Prot X Y O) : (mirror t).leaves=t.leaves := by
+  induction t <;> simp [mirror,Prot.leaves,*]
+
+/-- Every protocol solving the k-bit parity relation for odd k≥3 needs at least k²+1 leaves. -/
+theorem odd_parity_price (k : ℕ) (odd : k%2=1) (atleast : 3≤k)
+    (P : Prot (Word k) (Word k) (Fin k)) (h : Solves P (KW par)) : k^2+1≤P.leaves := by
+  cases k with
+  | zero => omega
+  | succ m =>
+    have answered (x : Word (m+1)) (hx : par x=true) (i : Fin (m+1)) : P.run x (flip x i)=i := by
+      have hw : KW par x (flip x i) i := ⟨hx,by simp [par_flip,hx],by simp [flip]⟩
+      have hh := (h x (flip x i) ⟨i,hw⟩).2.2
+      by_contra hn
+      apply hh
+      simp only [flip,if_neg hn]
+    cases P with
+    | leaf o =>
+      have impossible := khrap (m+1) (.leaf o) h
+      change (m+1)^2 ≤ 1 at impossible
+      nlinarith
+    | alice q l r => exact firstPrice m true q l r answered odd
+    | bob q l r =>
+      have b := firstPrice m false q (mirror l) (mirror r) (fun x hx i => by
+        have p := answered (flip x i) (by simp [par_flip,hx]) i
+        simpa only [flip_twice,Prot.run,mirrorRun] using p) odd
+      simpa only [mirrorCost,Prot.leaves] using b
 end ParityTree
