@@ -333,3 +333,54 @@ theorem xorOpening (p q : Tree m n) (i : Fin m) (j : Fin n) (hm : hard m K) (hn 
   change 2*(K+L)≤p.leaves+q.leaves
   omega
 end ParityTree.LabelMinor
+namespace ParityTree.LabelMinor
+def wires (E : (Fin m ⊕ Fin n) ≃ Fin k) (x : Boards m n) : Word k := fun a => bit x (E.symm a)
+def firstQuery (E : (Fin m ⊕ Fin n) ≃ Fin k) (x : Word k) : Bool := par (fun i => x (E (.inl i)))
+private def pop (x : Word n) := ((Finset.univ : Finset (Fin n)).filter (fun i => x i=true)).card
+private theorem popSum (x : Word n) : pop x=∑ i,if x i=true then 1 else 0 := by simp [pop,Finset.sum_boole]
+private theorem packPop (E : (Fin m ⊕ Fin n) ≃ Fin k) (x : Boards m n) :
+    pop (wires E x)=pop x.1+pop x.2 := by
+  simp only [popSum]
+  rw [←Equiv.sum_comp E (fun a => if wires E x a=true then (1:Nat) else 0)]
+  simp [wires,bit,Fintype.sum_sum_type]
+private theorem packPar (E : (Fin m ⊕ Fin n) ≃ Fin k) (x : Boards m n) :
+    par (wires E x)=decide (par x.1≠par x.2) := by
+  change decide (pop (wires E x)%2=1)=decide (decide (pop x.1%2=1)≠decide (pop x.2%2=1))
+  rw [packPop]
+  by_cases a:pop x.1%2=1 <;> by_cases b:pop x.2%2=1 <;> simp_all <;> omega
+private def convert (p : Prot (Word k) (Word k) (Fin k)) (E : (Fin m ⊕ Fin n) ≃ Fin k) : Tree m n :=
+ match p with
+ | .leaf o => .leaf (E.symm o)
+ | .alice q a b => .alice (q ∘ wires E) (convert a E) (convert b E)
+ | .bob q a b => .bob (q ∘ wires E) (convert a E) (convert b E)
+private theorem convertRun (p : Prot (Word k) (Word k) (Fin k)) (E : (Fin m ⊕ Fin n) ≃ Fin k) (x y : Boards m n) :
+    (convert p E).run x y = E.symm (p.run (wires E x) (wires E y)) := by
+  induction p with
+  | leaf => rfl
+  | alice q t u ih jh => cases eq:q (wires E x) <;> simp [convert,Prot.run,eq,ih,jh]
+  | bob q t u ih jh => cases eq:q (wires E y) <;> simp [convert,Prot.run,eq,ih,jh]
+private theorem convertLeaves (p : Prot (Word k) (Word k) (Fin k)) (E : (Fin m ⊕ Fin n) ≃ Fin k) :
+    (convert p E).leaves=p.leaves := by induction p <;> simp_all [convert,Prot.leaves]
+
+/-- E enumerates both blocks of the arbitrary coordinate partition. -/
+theorem physicalXorOpening (E : (Fin m ⊕ Fin n) ≃ Fin k)
+    (p q : Prot (Word k) (Word k) (Fin k)) (i : Fin m) (j : Fin n)
+    (hm : hard m K) (hn : hard n L)
+    (ok : Solves (.alice (firstQuery E) p q) (KW par)) :
+    2*(K+L)≤(Prot.alice (firstQuery E) p q).leaves := by
+  have query (x : Boards m n) : firstQuery E (wires E x)=par x.1 := by
+    congr 1;funext a;simp [firstQuery,wires,bit]
+  have z:=xorOpening (convert p E) (convert q E) i j hm hn (by
+    intro x y hx hy
+    have ax : par (wires E x)=true := by simp [packPar,hx]
+    have byy : par (wires E y)=false := by simp [packPar,hy]
+    have ex : ∃ t, KW par (wires E x) (wires E y) t := by
+      by_contra! no
+      have eq : wires E x=wires E y := by
+        funext t; by_contra differ; exact no t ⟨ax,byy,differ⟩
+      simp_all
+    have res:=(ok _ _ ex).2.2
+    change bit x (E.symm ((Prot.alice _ p q).run _ _)) ≠ bit y (E.symm ((Prot.alice _ p q).run _ _)) at res
+    cases e:par x.1 <;> simpa [Prot.run,query,e,convertRun] using res)
+  simpa only [Prot.leaves,convertLeaves] using z
+end ParityTree.LabelMinor
