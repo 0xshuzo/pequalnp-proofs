@@ -1422,8 +1422,12 @@ theorem odd_live_mass (p : ℝ) (n : ℕ) :
     simp [atom,sig] <;> ring
   have total : (∑ r : Fin n → Option Bool, allWeight p r*(∏ i, sig (r i))) = (1-2*p)^n := by
     simp only [allWeight,←Finset.prod_mul_distrib]
+    let factor (_ : Fin n) (o : Option Bool) : ℝ := atom p o * sig o
+    change (∑ r : Fin n → Option Bool, ∏ i, factor i (r i)) = _
     rw [←Fintype.prod_sum]
-    simp [single]
+    have loc (i : Fin n) : (∑ o, factor i o) = 1-2*p := single
+    simp_rw [loc]
+    simp
   have point (r : Fin n → Option Bool) :
       allWeight p r - allWeight p r * (∏ i, sig (r i)) =
         2*((if (aliveSet r).card%2=1 ∧ 3≤(aliveSet r).card then allWeight p r else 0)+
@@ -1431,7 +1435,7 @@ theorem odd_live_mass (p : ℝ) (n : ℕ) :
     rw [sgn]
     by_cases o : (aliveSet r).card%2=1 <;> by_cases b : 3≤(aliveSet r).card <;> by_cases e : (aliveSet r).card=1
     all_goals first | omega | simp [o,b,e] <;> ring
-  have sum : (∑ r : Fin n → Option Bool, allWeight p r - allWeight p r*(∏ i, sig (r i))) =
+  have sum : (∑ r : Fin n → Option Bool, (allWeight p r - allWeight p r*(∏ i, sig (r i)))) =
       ∑ r : Fin n → Option Bool, 2*((if (aliveSet r).card%2=1 ∧ 3≤(aliveSet r).card then allWeight p r else 0)+
         (if (aliveSet r).card=1 then allWeight p r else 0)) :=
     Finset.sum_congr rfl (fun r _ => point r)
@@ -1445,7 +1449,7 @@ private theorem residual_odd {n k : ℕ} (f : AndreevFloor.DMFormula n)
     (whereAt : Fin n → Option (Fin k)) (fixed : Word n) (sign : Bool)
     (computes : ∀ x : Word k, f.eval (fillFree whereAt fixed x) =
       if sign then par x else !(par x)) :
-    k^2 + (if k%2=1 ∧ 3≤k then 1 else 0) ≤ f.leaves := by
+    k^2 + (if k%2=1 ∧ 3 ≤ k then 1 else 0) ≤ f.leaves := by
   by_cases hk : k = 0
   · subst k
     simp
@@ -1477,8 +1481,8 @@ private theorem residual_odd {n k : ℕ} (f : AndreevFloor.DMFormula n)
           change fillFree whereAt fixed x _ = fillFree whereAt fixed y _
           simp only [fillFree,hw,eq])
   have general (m : ℕ) (Q : Prot (Word m) (Word m) (Fin m)) (hq : Solves Q (KW par)) :
-      m^2 + (if m%2=1 ∧ 3≤m then 1 else 0) ≤ Q.leaves := by
-    by_cases hm : m%2=1 ∧ 3≤m
+      m^2 + (if m%2=1 ∧ 3 ≤ m then 1 else 0) ≤ Q.leaves := by
+    by_cases hm : m%2=1 ∧ 3 ≤ m
     · simpa [hm] using odd_parity_price m hm.1 hm.2 Q hq
     · simpa [hm] using khrap m Q hq
   simpa only [T,remap_cost,dm_cost,cost] using general k T good
@@ -1580,6 +1584,13 @@ theorem parity_odd_expected (F : DMFormula n) (ev : ∀ x, F.eval x = par x) (p 
   exact lower
 end ParityTree
 namespace ParityTree
+set_option maxRecDepth 65536
+
+private theorem scalar_finish (threshold base u q U Q coeff : ℝ)
+    (sign : 0≤coeff) (ub : u ≤ U) (qb : q ≤ Q)
+    (h : threshold < base + ((1-U)/2-coeff*Q)) : threshold < base+((1-u)/2-coeff*q) := by
+  linarith only [ub,h,mul_le_mul_of_nonneg_left qb sign]
+
 private theorem squareStep (v a b : ℝ) (n : ℕ) (pos : 0≤v) (h : v^n≤a) (c : a*a≤b) : v^(n+n)≤b := by
   rw [pow_add]
   exact (mul_self_le_mul_self (pow_nonneg pos _) h).trans c
@@ -1638,11 +1649,11 @@ theorem odd_numeric_certificate :
       (p*16384)^2+(p*16384)*(1-p)+((1-u^16384)/2 - 16384*p*q^16383)
   have calcBound : (1248576620227/1000000000000:ℝ)*((p*16384)^2+1) <
       (p*16384)^2+(p*16384)*(1-p)+((1-(1599985877861405/144115188075855872:ℝ))/2 - 16384*p*(15187282311836561/144095396866555904:ℝ)) := by norm_num [p]
-  have hqs := mul_le_mul_of_nonneg_left bound (by norm_num [p] : 0≤16384*p)
-  linarith only [u14,hqs,calcBound]
+  exact scalar_finish _ _ _ _ _ _ (16384*p) (by norm_num [p]) u14 bound calcBound
 end ParityTree
 namespace ParityTree
 open AndreevFloor AndreevFloor.BlockHit
+set_option maxRecDepth 65536
 
 @[irreducible] noncomputable def wideExpectation (p : ℝ) (F : DMFormula 16384) : ℝ :=
   ∑ r : Fin 16384 → Option Bool, allWeight p r * (leastResidual F r : ℝ)
