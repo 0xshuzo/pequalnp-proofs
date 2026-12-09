@@ -620,65 +620,389 @@ theorem triple (e : Fin 3 ↪ Fin m) : 6 ≤ ∑ i : Fin 3, (G.extra (e i)).card
 end ThreeRestriction
 end MatchingRectangleFloor.PairProfiles.Game
 
-
-namespace MatchingRectangleFloor.SampleAverage
-open Finset
-
-/-- An integer mean proved on every k-vertex restriction holds on the entire vertex set. -/
-theorem transfer {m k : ℕ} (q : ℕ) (f : Fin m → ℕ) (hk : 0 < k) (hm : k ≤ m)
-    (localFloor : ∀ e : Fin k ↪ Fin m, k*q ≤ ∑ i, f (e i)) :
-    m*q ≤ ∑ j, f j := by
-  classical
-  have on_set (S : Finset (Fin m)) (size : S.card= k) : k*q ≤ ∑ j ∈ S, f j := by
-    let e : Fin k ≃ S := (S.equivFinOfCardEq size).symm
-    let i : Fin k ↪ Fin m := ⟨fun x => (e x).val, fun x y h => e.injective (Subtype.ext h)⟩
-    calc k*q ≤ ∑ x : Fin k, f (i x) := localFloor i
-         _ = ∑ x : S, f x.val := Equiv.sum_comp e (fun y : S => f y.val)
-         _ = ∑ x ∈ S, f x := Finset.sum_coe_sort S f
-  let A := (univ : Finset (Fin m)).filter (fun i => f i < q)
-  have few : A.card≤ k := by
-    by_contra h
-    obtain ⟨S,sub,size⟩ := exists_subset_card_eq (s:=A) (n:= k) (by omega)
-    have each : ∀ j ∈ S, f j + 1 ≤ q := by
-      intro j hj
-      exact (mem_filter.mp (sub hj)).2
-    have sum := sum_le_sum each
-    simp only [sum_add_distrib,sum_const,size,nsmul_eq_mul,mul_one] at sum
-    simp only [Nat.cast_id] at sum
-    have := on_set S size
-    omega
-  obtain ⟨S,sub,size⟩ := exists_superset_card_eq few
-    (by simpa using hm : k ≤ Fintype.card (Fin m))
-  have base := on_set S size
-  have rest : ∑ _j ∈ Sᶜ, q ≤ ∑ j ∈ Sᶜ, f j := by
-    apply sum_le_sum
-    intro j hj
-    by_contra low
-    have hA : j ∈ A := mem_filter.mpr ⟨mem_univ _,by omega⟩
-    exact (mem_compl.mp hj) (sub hA)
-  rw [sum_const,card_compl,size,Fintype.card_fin,nsmul_eq_mul] at rest
-  simp only [Nat.cast_id] at rest
-  have part := sum_add_sum_compl S f
-  have decomp : (m-k)*q+k*q=m*q := by rw [←Nat.add_mul, Nat.sub_add_cancel hm]
-  omega
-
-end MatchingRectangleFloor.SampleAverage
-
 namespace MatchingRectangleFloor.PairProfiles.Game.ThreeRestriction
 open Finset
-theorem total {m : ℕ} {L : Type} [Fintype L] [DecidableEq L] (G : Game m L) (hm : 3 ≤ m) :
-    m * m + 2 * m ≤ Fintype.card L := by
+open MatchingRectangleFloor.ExactThree (images perm pq legalBit finite_floor)
+variable {m : ℕ} {L : Type} [Fintype L] [DecidableEq L] (G : Game m L)
+
+theorem all_extra (e targets : Fin 3 ↪ Fin m) (row : Fin 6 → Equiv.Perm (Fin m))
+    (row_on : ∀ r i, row r (e i) = targets (images r i))
+    (tight : (∑ i : Fin 3, (G.extra (e i)).card) ≤ 6)
+    (i : Fin 3) {l : L} (hl : l ∈ G.extra (e i)) :
+    ∃ r c, G.leaf (row r) (((univ : Finset (Fin 3)).erase (pq c).1).map e,
+       (univ : Finset (Fin m)).erase (targets (pq c).2)) = l := by
   classical
-  have avg := MatchingRectangleFloor.SampleAverage.transfer (k := 3) 2
-    (fun j => (G.extra j).card) (by decide) hm (fun e => triple G e)
+  let col := fun c : Fin 9 =>
+    (((univ : Finset (Fin 3)).erase (pq c).1).map e,
+      (univ : Finset (Fin m)).erase (targets (pq c).2))
+  have pos : 0 < m := lt_of_le_of_lt (Nat.zero_le _) (e 0).isLt
+  have allowed (c : Fin 9) : Legal (col c) := by
+    simp [Legal,col]
+    omega
+  let label := fun (r : Fin 6) (c : Fin 9) => G.leaf (row r) (col c)
+  let bank := fun i : Fin 3 => G.extra (e i) ∪
+    (univ : Finset (Fin 3)).image (fun j => G.main (e i) (targets j))
+  let T := (univ : Finset (Fin 3)).biUnion bank
+  have labels (r c) : label r c ∈ T := by
+    have ok := (G.correct (row r) (col c) (allowed c)).1
+    obtain ⟨i,_,hz⟩ := mem_map.mp ok
+    apply mem_biUnion.mpr
+    refine ⟨i,mem_univ _,?_⟩
+    apply mem_union.mpr
+    by_cases hi : label r c ∈ G.extra (e i)
+    · exact Or.inl hi
+    · right
+      apply mem_image.mpr
+      refine ⟨images r i,mem_univ _,?_⟩
+      have h := G.normal (allowed c) hz.symm hi
+      rw [row_on] at h
+      exact h.symm
+  let read := Function.invFun e
+  have read_e (i : Fin 3) : read (e i)=i := Function.leftInverse_invFun e.injective i
+  let D := (univ : Finset (Fin 6 × Fin 9)).image (fun rc => label rc.1 rc.2)
+  have inside (r c) : label r c ∈ D := mem_image.mpr ⟨(r,c),mem_univ _,rfl⟩
+  have sub : D ⊆ T := by
+    intro l hl
+    obtain ⟨rc,_,rfl⟩ := mem_image.mp hl
+    exact labels _ _
+  have bound : 15 ≤ Fintype.card D := by
+    apply finite_floor (fun r c => (⟨label r c,inside r c⟩ : D))
+      (fun l => read (G.ans l.val))
+    · intro r s c d eq
+      apply Subtype.ext
+      exact G.rect (row r) (row s) (col c) (col d) (allowed c) (allowed d) (congrArg Subtype.val eq)
+    · intro r c
+      obtain ⟨hp,hq⟩ := G.correct (row r) (col c) (allowed c)
+      obtain ⟨i,hi,hv⟩ := mem_map.mp hp
+      change legalBit r c (read (G.ans (G.leaf (row r) (col c))))=true
+      rw [←hv,read_e]
+      apply decide_eq_true
+      refine ⟨(mem_erase.mp hi).1,?_⟩
+      have neq := (mem_erase.mp hq).1
+      rw [←hv,row_on] at neq
+      exact fun h => neq (congrArg e h)
+  have upper : T.card ≤ ∑ i : Fin 3, ((G.extra (e i)).card + 3) := by
+    calc T.card ≤ ∑ i : Fin 3, (bank i).card := Finset.card_biUnion_le
+         _ ≤ _ := by
+           apply sum_le_sum
+           intro i _
+           exact (card_union_le _ _).trans (Nat.add_le_add_left
+             (show ((univ : Finset (Fin 3)).image (fun j => G.main (e i) (targets j))).card ≤ 3 by
+               simpa using (card_image_le (s := (univ : Finset (Fin 3))) (f := fun j => G.main (e i) (targets j)))) _)
+  have lower : 15 ≤ D.card := by simpa using bound
+  simp only [sum_add_distrib,sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul] at upper
+  have same : D = T := Finset.eq_of_subset_of_card_le sub (by omega)
+  have hT : l ∈ T := mem_biUnion.mpr ⟨i,mem_univ _,mem_union_left _ hl⟩
+  rw [←same] at hT
+  obtain ⟨rc,_,hr⟩ := mem_image.mp hT
+  exact ⟨rc.1,rc.2,hr⟩
+
+end MatchingRectangleFloor.PairProfiles.Game.ThreeRestriction
+
+namespace MatchingRectangleFloor.PairProfiles.Game.FourBoard
+open Finset
+open MatchingRectangleFloor.ExactThree (images pq)
+abbrev F := Fin 4
+def keep : F → Fin 3 → F := ![![1, 2, 3], ![0, 2, 3], ![0, 1, 3], ![0, 1, 2]]
+def raw : F → F → Fin 6 → F → F := ![![![![0, 1, 2, 3], ![0, 1, 3, 2], ![0, 2, 1, 3], ![0, 2, 3, 1], ![0, 3, 1, 2], ![0, 3, 2, 1]], ![![1, 0, 2, 3], ![1, 0, 3, 2], ![1, 2, 0, 3], ![1, 2, 3, 0], ![1, 3, 0, 2], ![1, 3, 2, 0]], ![![2, 0, 1, 3], ![2, 0, 3, 1], ![2, 1, 0, 3], ![2, 1, 3, 0], ![2, 3, 0, 1], ![2, 3, 1, 0]], ![![3, 0, 1, 2], ![3, 0, 2, 1], ![3, 1, 0, 2], ![3, 1, 2, 0], ![3, 2, 0, 1], ![3, 2, 1, 0]]], ![![![1, 0, 2, 3], ![1, 0, 3, 2], ![2, 0, 1, 3], ![2, 0, 3, 1], ![3, 0, 1, 2], ![3, 0, 2, 1]], ![![0, 1, 2, 3], ![0, 1, 3, 2], ![2, 1, 0, 3], ![2, 1, 3, 0], ![3, 1, 0, 2], ![3, 1, 2, 0]], ![![0, 2, 1, 3], ![0, 2, 3, 1], ![1, 2, 0, 3], ![1, 2, 3, 0], ![3, 2, 0, 1], ![3, 2, 1, 0]], ![![0, 3, 1, 2], ![0, 3, 2, 1], ![1, 3, 0, 2], ![1, 3, 2, 0], ![2, 3, 0, 1], ![2, 3, 1, 0]]], ![![![1, 2, 0, 3], ![1, 3, 0, 2], ![2, 1, 0, 3], ![2, 3, 0, 1], ![3, 1, 0, 2], ![3, 2, 0, 1]], ![![0, 2, 1, 3], ![0, 3, 1, 2], ![2, 0, 1, 3], ![2, 3, 1, 0], ![3, 0, 1, 2], ![3, 2, 1, 0]], ![![0, 1, 2, 3], ![0, 3, 2, 1], ![1, 0, 2, 3], ![1, 3, 2, 0], ![3, 0, 2, 1], ![3, 1, 2, 0]], ![![0, 1, 3, 2], ![0, 2, 3, 1], ![1, 0, 3, 2], ![1, 2, 3, 0], ![2, 0, 3, 1], ![2, 1, 3, 0]]], ![![![1, 2, 3, 0], ![1, 3, 2, 0], ![2, 1, 3, 0], ![2, 3, 1, 0], ![3, 1, 2, 0], ![3, 2, 1, 0]], ![![0, 2, 3, 1], ![0, 3, 2, 1], ![2, 0, 3, 1], ![2, 3, 0, 1], ![3, 0, 2, 1], ![3, 2, 0, 1]], ![![0, 1, 3, 2], ![0, 3, 1, 2], ![1, 0, 3, 2], ![1, 3, 0, 2], ![3, 0, 1, 2], ![3, 1, 0, 2]], ![![0, 1, 2, 3], ![0, 2, 1, 3], ![1, 0, 2, 3], ![1, 2, 0, 3], ![2, 0, 1, 3], ![2, 1, 0, 3]]]]
+def embed (a : F) : Fin 3 ↪ F := ⟨keep a,
+  (by decide : ∀ a : F, ∀ x y : Fin 3, keep a x=keep a y → x=y) a⟩
+noncomputable def perm (a w : F) (r : Fin 6) : Equiv.Perm F := Equiv.ofBijective (raw a w r)
+  (Finite.injective_iff_bijective.mp ((by decide :
+    ∀ a w r, ∀ x y : F, raw a w r x=raw a w r y → x=y) a w r))
+theorem image (a w r i) : perm a w r (embed a i)=embed w (images r i) := by
+  exact (by decide : ∀ a w r i, raw a w r (keep a i)=keep w (images r i)) a w r i
+theorem omitted (a w r) : perm a w r a=w := by
+  exact (by decide : ∀ a w r,raw a w r a=w) a w r
+theorem included (a j : F) (different : a≠j) : ∃ i,embed a i=j := by
+  exact (by decide : ∀ a j : F,a≠j → ∃ i,keep a i=j) a j different
+theorem kept_ne (a i) : embed a i≠a := by
+  exact (by decide : ∀ a i, keep a i≠a) a i
+end MatchingRectangleFloor.PairProfiles.Game.FourBoard
+
+
+namespace MatchingRectangleFloor.PairProfiles.Game.FourBoard
+open Finset
+variable {L : Type} [Fintype L] [DecidableEq L] (G : Game 4 L)
+
+theorem uniform (small : Fintype.card L ≤ 24) (j : F) : (G.extra j).card = 2 := by
+  classical
+  let f := fun j : F => (G.extra j).card
+  have triples (a : F) : 6 ≤ ∑ i, f (embed a i) := ThreeRestriction.triple G (embed a)
+  have h0 := triples 0
+  have h1 := triples 1
+  have h2 := triples 2
+  have h3 := triples 3
   have part := Finset.card_eq_sum_card_fiberwise (f := G.ans) (s := (univ : Finset L))
-    (t := (univ : Finset (V m))) (fun l _ => mem_univ (G.ans l))
-  have count : Fintype.card L = m * m + ∑ j : V m, (G.extra j).card := by
+    (t := (univ : Finset F)) (fun l _ => mem_univ (G.ans l))
+  have count : Fintype.card L = 16 + ∑ j : F, f j := by
     change (univ : Finset L).card = _
     rw [part]
-    change (∑ j : V m, (G.fiber j).card) = _
-    simp only [G.fiber_card, sum_add_distrib, sum_const, card_univ,
-      Fintype.card_fin, nsmul_eq_mul, Nat.cast_id]
-  rw [count,Nat.mul_comm 2 m]
-  exact Nat.add_le_add_left avg _
-end MatchingRectangleFloor.PairProfiles.Game.ThreeRestriction
+    change (∑ j : F, (G.fiber j).card) = _
+    simp only [f, G.fiber_card, sum_add_distrib, sum_const, card_univ,
+      Fintype.card_fin, nsmul_eq_mul, Nat.cast_id] <;> norm_num
+  change f j=2
+  simp [Fin.sum_univ_succ,embed,keep] at h0 h1 h2 h3 count
+  fin_cases j <;> omega
+
+noncomputable def support (l : L) : Finset F := by
+  classical
+  exact univ.filter (fun w => ∃ (π : Equiv.Perm F) (p : Col 4),
+      Legal p ∧ G.leaf π p=l ∧ π (G.ans l)=w)
+
+theorem restricted {l : L} {σ : Equiv.Perm F} {q : Col 4} (legal : Legal q)
+    (event : G.leaf σ q=l) : support G l ⊆ q.2 := by
+  classical
+  intro w hw
+  obtain ⟨π,p,hp,hπ,hv⟩ := (mem_filter.mp hw).2
+  have crossed := G.rect π σ p q hp legal (hπ.trans event.symm)
+  have valid := (G.correct π q legal).2
+  rw [crossed,hπ,hv] at valid
+  exact valid
+
+theorem representative (uniformity : ∀ j, (G.extra j).card=2)
+    {j : F} {l : L} (hl : l∈G.extra j) (a w : F) (away : a≠j) :
+    ∃ (π : Equiv.Perm F) (p : Col 4) (v : F),
+      Legal p ∧ G.leaf π p=l ∧ π a=w ∧ v≠w ∧ p.2=univ.erase v := by
+  classical
+  obtain ⟨i,hi⟩ := included a j away
+  have bound : (∑ i : Fin 3,(G.extra (embed a i)).card) ≤ 6 := by simp [uniformity]
+  obtain ⟨r,c,h⟩ := ThreeRestriction.all_extra G (embed a) (embed w) (perm a w)
+    (image a w) bound i (hi.symm ▸ hl)
+  let v := embed w (MatchingRectangleFloor.ExactThree.pq c).2
+  refine ⟨perm a w r, _, v, ?_,h,omitted a w r,kept_ne w _,rfl⟩
+  simp [Legal]
+
+theorem support_two (u : ∀ j, (G.extra j).card=2) {j : F} {l : L} (hl : l∈G.extra j) :
+    (support G l).card=2 := by
+  classical
+  obtain ⟨a,ha⟩ := (by decide : ∀ j : F, ∃ a : F, a≠j) j
+  have answer : G.ans l=j := (mem_filter.mp (mem_sdiff.mp hl).1).2
+  have both (w : F) : (∃ b∈support G l,b≠w) ∧ (∃ b∉support G l,b≠w) := by
+    obtain ⟨π,p,v,lg,event,pa,hv,col⟩ := representative G u hl a w ha
+    constructor
+    · refine ⟨π j, mem_filter.mpr ⟨mem_univ _,π,p,lg,event,by rw [answer]⟩, ?_⟩
+      intro eq
+      exact ha (π.injective (pa.trans eq.symm))
+    · refine ⟨v,?_,hv⟩
+      intro hv'
+      have bad := restricted G lg event hv'
+      rw [col] at bad
+      exact (mem_erase.mp bad).1 rfl
+  exact (by decide : ∀ S : Finset F,
+    (∀ w : F, (∃ b∈S,b≠w) ∧ (∃ b∉S,b≠w)) → S.card=2) (support G l) both
+
+theorem singleton_main (u : ∀ j,(G.extra j).card=2) (π : Equiv.Perm F) (j : F) :
+    G.leaf π (single (π j))=G.main j (π j) := by
+  have out : G.ans (G.leaf π (single (π j)))=j := π.injective (G.image_single π (π j))
+  apply G.normal (legal_single _) out
+  intro hx
+  have two := support_two G u hx
+  have sub := restricted G (legal_single (π j)) (show G.leaf π (single (π j))=G.leaf π (single (π j)) from rfl)
+  have one := card_le_card sub
+  change _ ≤ ({π j} : Finset F).card at one
+  simpa only [card_singleton,two] using one
+
+end MatchingRectangleFloor.PairProfiles.Game.FourBoard
+
+
+namespace MatchingRectangleFloor.FourProfiles
+abbrev Image := Fin 4
+abbrev Profile := Fin 21
+def maskA : Profile → ℕ := ![3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 6, 6, 6, 6, 9, 9, 9, 10, 10, 12]
+def maskB : Profile → ℕ := ![3, 5, 6, 9, 10, 12, 5, 6, 9, 10, 12, 6, 9, 10, 12, 9, 10, 12, 10, 12, 12]
+def row : Profile → ℕ := ![0, 0, 0, 0, 0, 32, 0, 0, 0, 512, 0, 0, 4096, 0, 0, 0, 0, 0, 0, 0, 0]
+def need (i : Profile) (v w : Image) : Bool :=
+  decide (w ≠ v) &&
+    (!((maskA i).testBit w.val) || (maskA i).testBit v.val) &&
+    (!((maskB i).testBit w.val) || (maskB i).testBit v.val)
+def compatible (i j : Profile) : Bool := (row i).testBit j.val
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 5000000 in
+theorem fits (i j : Profile) :
+    compatible i j = true ↔
+      ∀ v w z : Image, need i v w = true → need j v z = true → w = z := by
+  exact (by decide : ∀ a b : Profile, compatible a b = true ↔
+        ∀ v w z : Image, need a v w = true → need b v z = true → w=z) i j
+
+def sameSplit (a b c d : Profile) : Bool :=
+  decide (a=b ∧ b=c ∧ c=d ∧ maskA a + maskB a=15 ∧
+    (maskA a &&& maskB a)=0)
+
+/- Passing all six necessary pair tests forces all outputs to use the same partition. -/
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 5000000 in
+theorem four :
+    ∀ a b : Profile, compatible a b=true →
+      ∀ c : Profile, compatible a c=true → compatible b c=true →
+        ∀ d : Profile, compatible a d=true → compatible b d=true → compatible c d=true →
+          sameSplit a b c d=true := by decide
+
+/- Every two-element support on four images is represented by one of the six masks. -/
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 5000000 in
+theorem cover (s t : Finset Image) (hs : s.card=2) (ht : t.card=2) :
+    ∃ i : Profile, (∀ j : Image, (maskA i).testBit j.val=decide (j∈s)) ∧
+                   (∀ j : Image, (maskB i).testBit j.val=decide (j∈t)) ∨
+      (∀ j : Image, (maskA i).testBit j.val=decide (j∈t)) ∧
+      (∀ j : Image, (maskB i).testBit j.val=decide (j∈s)) := by
+  exact (by decide : ∀ s t : Finset Image, s.card=2 → t.card=2 →
+    ∃ i : Profile, (∀ j : Image, (maskA i).testBit j.val=decide (j∈s)) ∧
+                   (∀ j : Image, (maskB i).testBit j.val=decide (j∈t)) ∨
+      (∀ j : Image, (maskA i).testBit j.val=decide (j∈t)) ∧
+      (∀ j : Image, (maskB i).testBit j.val=decide (j∈s))) s t hs ht
+
+end MatchingRectangleFloor.FourProfiles
+
+
+namespace MatchingRectangleFloor.PairProfiles.Game.FourBoard
+open Finset
+open MatchingRectangleFloor.FourProfiles (Profile maskA maskB need fits compatible)
+variable {L : Type} [Fintype L] [DecidableEq L] (G : Game 4 L)
+structure Spec (j : F) (p : Profile) where
+  left : L
+  right : L
+  labels : G.extra j={left,right}
+  insideA : ∀ w : F, (maskA p).testBit w.val=decide (w∈support G left)
+  insideB : ∀ w : F, (maskB p).testBit w.val=decide (w∈support G right)
+
+theorem give_spec (u : ∀ j,(G.extra j).card=2) (j : F) : ∃ p, Nonempty (Spec G j p) := by
+  classical
+  obtain ⟨a,b,_,eq⟩ := card_eq_two.mp (u j)
+  have ha : a∈G.extra j := by simp [eq]
+  have hb : b∈G.extra j := by simp [eq]
+  obtain ⟨p,orientation⟩ := MatchingRectangleFloor.FourProfiles.cover
+    (support G a) (support G b) (support_two G u ha) (support_two G u hb)
+  refine ⟨p,?_⟩
+  rcases orientation with ⟨A,B⟩ | ⟨A,B⟩
+  · exact ⟨⟨a,b,eq,A,B⟩⟩
+  · exact ⟨⟨b,a,by simpa [Finset.pair_comm] using eq,A,B⟩⟩
+
+theorem main_fiber (u : ∀ j,(G.extra j).card=2) {j w : F} {q : Col 4}
+    {ρ : Equiv.Perm F} (lg : Legal q) (occ : G.leaf ρ q=G.main j w)
+    (π : Equiv.Perm F) (img : π j=w) : G.leaf π q=G.main j w := by
+  have atw := singleton_main G u π j
+  rw [img] at atw
+  exact (G.rect π ρ (single w) q (legal_single _) lg (atw.trans occ.symm)).trans atw
+
+theorem no_clash (u : ∀ j,(G.extra j).card=2) {a b w z : F} (ab : a≠b) (wz : w≠z)
+    {q : Col 4} (lg : Legal q) {π σ : Equiv.Perm F}
+    (one : G.leaf π q=G.main a w) (two : G.leaf σ q=G.main b z) : False := by
+  obtain ⟨ρ,ra,rb⟩ := perm_two ab wz
+  have collision := (main_fiber G u lg one ρ ra).symm.trans (main_fiber G u lg two ρ rb)
+  exact ab ((G.ans_main a w).symm.trans ((congrArg G.ans collision).trans (G.ans_main b z)))
+
+theorem own_images {π : Equiv.Perm F} {q : Col 4} (lg : Legal q) {j : F} {l : L}
+    (leaf : G.leaf π q=l) (out : G.ans l=j) : π j ∈ support G l := by
+  classical
+  exact mem_filter.mpr ⟨mem_univ _,π,q,lg,leaf,by rw [out]⟩
+
+theorem required_main {j b v w : F} {p : Profile} (s : Spec G j p) (jb : j≠b)
+    (test : need p v w=true) : ∃ π, G.leaf π (pairCol j b v)=G.main j w := by
+  classical
+  have av : w≠v := by
+    by_contra e
+    simp [need,e] at test
+  obtain ⟨π,first,second⟩ := perm_two jb av
+  have out := (G.exits jb π).2
+  rw [second] at out
+  have lg := legal_omit jb v
+  refine ⟨π,?_⟩
+  rw [←first]
+  apply G.normal lg out
+  intro extra
+  have realized := own_images G lg (l:=G.leaf π (pairCol j b v)) rfl out
+  rw [first] at realized
+  have exclude : v∉support G (G.leaf π (pairCol j b v)) := by
+    intro inside
+    exact (mem_erase.mp (restricted G lg rfl inside)).1 rfl
+  rw [s.labels,mem_insert,mem_singleton] at extra
+  rcases extra with h | h
+  · rw [h] at realized exclude
+    simp [need,s.insideA,realized,exclude] at test
+  · rw [h] at realized exclude
+    simp [need,s.insideB,realized,exclude] at test
+
+theorem pair_fits (u : ∀ j,(G.extra j).card=2) {a b : F} (ab : a≠b)
+    {pa pb : Profile} (sa : Spec G a pa) (sb : Spec G b pb) : compatible pa pb=true := by
+  apply (fits _ _).mpr
+  intro v w z ha hb
+  by_contra wz
+  obtain ⟨π,hπ⟩ := required_main G sa ab ha
+  obtain ⟨σ,hσ⟩ := required_main G sb (Ne.symm ab) hb
+  have board : pairCol b a v=pairCol a b v := by simp [pairCol,Finset.pair_comm]
+  rw [board] at hσ
+  exact no_clash G u ab wz (legal_omit ab v) hπ hσ
+
+end MatchingRectangleFloor.PairProfiles.Game.FourBoard
+
+
+namespace MatchingRectangleFloor.PairProfiles.Game.FourBoard
+open Finset
+open MatchingRectangleFloor.FourProfiles (Profile maskA maskB need four sameSplit)
+variable {L : Type} [Fintype L] [DecidableEq L] (G : Game 4 L)
+
+theorem block_exit (u : ∀ j,(G.extra j).card=2) {a b v w z : F} (ab : a≠b) (wz : w≠z)
+    {pa pb : Profile} (sa : Spec G a pa) (sb : Spec G b pb)
+    (noB : (maskB pa).testBit w.val=false) (demand : need pb v z=true)
+    (π : Equiv.Perm F) (piA : π a=w) (piB : π b=v) :
+    G.leaf π (pairCol a b v)=sa.left := by
+  classical
+  have out := (G.exits ab π).2
+  rw [piB] at out
+  have lg := legal_omit ab v
+  obtain ⟨σ,hσ⟩ := required_main G sb (Ne.symm ab) demand
+  have board : pairCol b a v=pairCol a b v := by simp [pairCol,Finset.pair_comm]
+  rw [board] at hσ
+  have ex : G.leaf π (pairCol a b v)∈G.extra a := by
+    by_contra nn
+    have main := G.normal lg out nn
+    rw [piA] at main
+    exact no_clash G u ab wz lg main hσ
+  rw [sa.labels,mem_insert,mem_singleton] at ex
+  rcases ex with h | h
+  · exact h
+  · have present := own_images G lg h (h ▸ out)
+    rw [piA] at present
+    have table := sa.insideB w
+    rw [noB] at table
+    simp [present] at table
+
+theorem lower (G : Game 4 L) : 25 ≤ Fintype.card L := by
+  classical
+  by_contra low
+  have u (j : F) : (G.extra j).card=2 := uniform G (by omega) j
+  choose p has using give_spec G u
+  let s (j : F) : Spec G j (p j) := Classical.choice (has j)
+  have bound (a b : F) (ab : a≠b) := pair_fits G u ab (s a) (s b)
+  have h := four (p 0) (p 1) (bound 0 1 (by decide))
+    (p 2) (bound 0 2 (by decide)) (bound 1 2 (by decide))
+    (p 3) (bound 0 3 (by decide)) (bound 1 3 (by decide)) (bound 2 3 (by decide))
+  simp only [sameSplit,decide_eq_true_eq] at h
+  obtain ⟨eq01,eq12,eq23,apart⟩ := h
+  have good : sameSplit (p 0) (p 0) (p 0) (p 0)=true := by
+    apply decide_eq_true
+    exact ⟨rfl,rfl,rfl,apart⟩
+  obtain ⟨w,v,z,wv,wz,vz,left,forceV,forceZ⟩ :=
+    (by decide : ∀ p : Profile, sameSplit p p p p=true →
+      ∃ w v z : F, w≠v ∧ w≠z ∧ v≠z ∧ (maskB p).testBit w.val=false ∧
+        need p v z=true ∧ need p z v=true) (p 0) good
+  have ab : (0 : F) ≠ 1 := by decide
+  obtain ⟨π,πa,πb⟩ := perm_two ab wv
+  obtain ⟨σ,σa,σb⟩ := perm_two ab wz
+  rw [eq01] at forceV forceZ
+  have x := block_exit G u ab wz (s 0) (s 1) left forceV π πa πb
+  have y := block_exit G u ab wv (s 0) (s 1) left forceZ σ σa σb
+  have crossed := G.rect π σ _ _ (legal_omit ab v) (legal_omit ab z) (x.trans y.symm)
+  obtain ⟨ρ,hρ⟩ := required_main G (s 1) (Ne.symm ab) forceZ
+  have board : pairCol (1 : F) 0 z=pairCol 0 1 z := by simp [pairCol,Finset.pair_comm]
+  rw [board] at hρ
+  have atZ := main_fiber G u (legal_omit ab z) hρ π πb
+  have atV := (G.exits ab π).2
+  rw [πb] at atV
+  have atZ' := G.ans_main (1:F) v
+  rw [←atZ,crossed,atV] at atZ'
+  exact ab atZ'
+
+end MatchingRectangleFloor.PairProfiles.Game.FourBoard
