@@ -204,7 +204,11 @@ def band (x : S) : Prop := 4 ≤ x.card ∧ x.card ≤ 6
 def e : S := {0,3,6,9}
 
 private theorem goodE : Good e := by
-  refine ⟨fun _ => 0, ?_, ?_⟩ <;> decide +kernel
+  refine ⟨fun _ => 0, ?_, ?_⟩
+  · unfold legal
+    decide +kernel
+  · unfold word e
+    decide +kernel
 
 private theorem good_mono {x y : S} (h : x ⊆ y) : Good x → Good y := by
   rintro ⟨s, l, w⟩
