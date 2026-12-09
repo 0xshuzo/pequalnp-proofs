@@ -1,0 +1,266 @@
+import Mathlib
+
+namespace MaskRoundTrip
+def pairIdx (u v : Nat) := max u v * (max u v - 1) / 2 + min u v
+def adj (m u v : Nat) := (u != v) && m.testBit (pairIdx u v)
+
+private theorem adj_comm (m i j : ℕ) : adj m i j = adj m j i := by
+  by_cases h : i = j
+  · subst j; rfl
+  · unfold adj pairIdx
+    have h₁ : (i != j) = true := bne_iff_ne.mpr h
+    have h₂ : (j != i) = true := bne_iff_ne.mpr (Ne.symm h)
+    rw [h₁,h₂,min_comm i j,max_comm i j]
+
+def graph (n m : ℕ) : SimpleGraph (Fin n) where
+  Adj i j := adj m i.val j.val = true
+  symm := ⟨fun i j h => (adj_comm m i.val j.val).symm.trans h⟩
+  loopless := ⟨fun x => by simp [adj]⟩
+
+private def edgeIdx (i j : ℕ) : ℕ := j * (j - 1) / 2 + i
+
+private theorem tri_succ (j : ℕ) : (j + 1) * j / 2 = j * (j - 1) / 2 + j := by
+  cases j with
+  | zero => simp
+  | succ r =>
+    simp only [Nat.add_sub_cancel]
+    have h : (r + 1 + 1) * (r + 1) = (r + 1) * r + 2 * (r + 1) := by ring
+    rw [h, Nat.add_mul_div_left _ _ (by omega)]
+
+private theorem tri_mono {a b : ℕ} (hab : a ≤ b) : a * (a - 1) / 2 ≤ b * (b - 1) / 2 :=
+  Nat.div_le_div_right (Nat.mul_le_mul hab (Nat.sub_le_sub_right hab 1))
+
+private theorem edgeIdx_inj {i1 j1 i2 j2 : ℕ} (h1 : i1 < j1) (h2 : i2 < j2)
+    (heq : edgeIdx i1 j1 = edgeIdx i2 j2) : i1 = i2 ∧ j1 = j2 := by
+  unfold edgeIdx at heq
+  by_cases hj : j1 = j2
+  · subst hj; exact ⟨by omega, rfl⟩
+  · rcases Nat.lt_or_gt_of_ne hj with hlt | hgt
+    · have hle : (j1 + 1) * j1 / 2 ≤ j2 * (j2 - 1) / 2 := by
+        have := tri_mono (a := j1 + 1) (b := j2) (by omega)
+        simpa using this
+      rw [tri_succ] at hle
+      omega
+    · have hle : (j2 + 1) * j2 / 2 ≤ j1 * (j1 - 1) / 2 := by
+        have := tri_mono (a := j2 + 1) (b := j1) (by omega)
+        simpa using this
+      rw [tri_succ] at hle
+      omega
+
+private theorem idx {u v : ℕ} (h : u ≤ v) : pairIdx u v = edgeIdx u v := by
+  simp [pairIdx,edgeIdx,min_eq_left h,max_eq_right h]
+
+private theorem idx_lt_of_lt {i j n : ℕ} (h : i < j) (hn : j < n) :
+    edgeIdx i j < n*(n-1)/2 := by
+  have h₁ : edgeIdx i j < (j+1)*j/2 := by rw [tri_succ]; unfold edgeIdx; omega
+  have h₂ := tri_mono (a:=j+1) (b:=n) (by omega)
+  exact h₁.trans_le (by simpa using h₂)
+
+instance (n m : ℕ) : DecidableRel (graph n m).Adj :=
+  fun i j => inferInstanceAs (Decidable (adj m i.val j.val = true))
+
+private def listMask : List ℕ → ℕ
+  | [] => 0
+  | i :: is => 2^i ||| listMask is
+
+private theorem bit_listMask (xs : List ℕ) (k : ℕ) :
+    (listMask xs).testBit k = true ↔ k ∈ xs := by
+  induction xs with
+  | nil => simp [listMask]
+  | cons a xs ih =>
+    simp only [listMask,Nat.testBit_or,Bool.or_eq_true,Nat.testBit_two_pow,
+      decide_eq_true_eq,ih,List.mem_cons]
+    grind
+
+/-- Enumerate the strictly upper triangular edges and set their bits. -/
+def encodeGraph {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] : ℕ :=
+  listMask ((List.finRange n).flatMap fun i =>
+    ((List.finRange n).filter fun j => decide (i < j ∧ G.Adj i j)).map fun j => edgeIdx i.val j.val)
+
+private theorem bit_encode {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (k : ℕ) :
+    (encodeGraph G).testBit k = true ↔
+      ∃ i j : Fin n, i < j ∧ G.Adj i j ∧ edgeIdx i.val j.val = k := by
+  simp only [encodeGraph,bit_listMask,List.mem_flatMap,List.mem_finRange,true_and,List.mem_map,
+    List.mem_filter,decide_eq_true_eq]
+  constructor <;> rintro ⟨i,j,h⟩ <;> exact ⟨i,j,by tauto⟩
+
+private theorem sortedEdge {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    {i j : Fin n} (lt : i < j) : (graph n (encodeGraph G)).Adj i j ↔ G.Adj i j := by
+  change adj _ i.val j.val = true ↔ _
+  have hne : (i.val != j.val) = true := bne_iff_ne.mpr (Nat.ne_of_lt lt)
+  simp only [adj,hne,Bool.true_and,idx (Nat.le_of_lt lt),bit_encode]
+  constructor
+  · rintro ⟨a,b,hab,edge,e⟩
+    obtain ⟨h1,h2⟩ := edgeIdx_inj hab lt e
+    have ha : a = i := Fin.ext h1
+    have hb : b = j := Fin.ext h2
+    simpa only [ha,hb] using edge
+  · intro e
+    exact ⟨i,j,lt,e,rfl⟩
+
+theorem decode_encode {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    graph n (encodeGraph G) = G := by
+  ext i j
+  rcases lt_trichotomy i j with ij | eq | ji
+  · exact sortedEdge G ij
+  · subst j; simp
+  · constructor
+    · intro h
+      exact G.adj_symm ((sortedEdge G ji).mp ((graph n (encodeGraph G)).adj_symm h))
+    · intro h
+      exact (graph n (encodeGraph G)).adj_symm ((sortedEdge G ji).mpr (G.adj_symm h))
+
+private theorem position {n k : ℕ} (small : k < n*(n-1)/2) :
+    ∃ i j : Fin n, i < j ∧ edgeIdx i.val j.val = k := by
+  induction n with
+  | zero => simp at small
+  | succ n ih =>
+    have top : k < n*(n-1)/2 + n := by simpa only [Nat.add_sub_cancel,tri_succ] using small
+    by_cases h : k < n*(n-1)/2
+    · obtain ⟨i,j,ij,hit⟩ := ih h
+      exact ⟨i.castSucc,j.castSucc,ij,hit⟩
+    · refine ⟨⟨k - n*(n-1)/2,by omega⟩,⟨n,by omega⟩,?_,?_⟩
+      · change k - n*(n-1)/2 < n
+        omega
+      · change n*(n-1)/2 + (k - n*(n-1)/2) = k
+        omega
+
+theorem encode_decode (n m : ℕ) : encodeGraph (graph n m) = m % 2^(n*(n-1)/2) := by
+  apply Nat.eq_of_testBit_eq
+  intro k
+  have test : (encodeGraph (graph n m)).testBit k = true ↔
+      k < n*(n-1)/2 ∧ m.testBit k = true := by
+    rw [bit_encode]
+    constructor
+    · rintro ⟨i,j,lt,e,rfl⟩
+      refine ⟨idx_lt_of_lt lt j.isLt,?_⟩
+      have ne : (i.val != j.val) = true := bne_iff_ne.mpr (Nat.ne_of_lt lt)
+      change adj m i.val j.val = true at e
+      simpa only [adj,ne,Bool.true_and,idx (Nat.le_of_lt lt)] using e
+    · rintro ⟨small,bit⟩
+      obtain ⟨i,j,lt,hit⟩ := position small
+      refine ⟨i,j,lt,?_,hit⟩
+      have ne : (i.val != j.val) = true := bne_iff_ne.mpr (Nat.ne_of_lt lt)
+      change adj m i.val j.val = true
+      simpa only [adj,ne,Bool.true_and,idx (Nat.le_of_lt lt),hit] using bit
+  by_cases small : k < n*(n-1)/2 <;>
+    cases a : (encodeGraph (graph n m)).testBit k <;> cases b : m.testBit k <;>
+    simp_all [Nat.testBit_mod_two_pow]
+
+end MaskRoundTrip
+
+namespace MaskRoundTrip.DeleteContract
+
+private abbrev Good {V : Type} (q : ℕ) (H : SimpleGraph V) :=
+  {f : V → Fin q // ∀ i j, H.Adj i j → f i ≠ f j}
+
+def collapse {n : ℕ} (v : Fin n) : Fin (n+1) → Fin n := Fin.lastCases v id
+
+private theorem fibre_colour {n q : ℕ} (v : Fin n) (f : Fin (n+1) → Fin q)
+    (eq : f v.castSucc = f (Fin.last n)) (i : Fin (n+1)) :
+    f (collapse v i).castSucc = f i := by
+  refine Fin.lastCases ?_ (fun j => ?_) i
+  · simpa [collapse] using eq
+  · simp [collapse]
+
+private theorem distinct_at_edge {n : ℕ} (H : SimpleGraph (Fin (n+1))) (v : Fin n)
+    (free : ¬ H.Adj v.castSucc (Fin.last n)) (i j : Fin (n+1)) (e : H.Adj i j) :
+    collapse v i ≠ collapse v j := by
+  revert e
+  refine Fin.lastCases ?_ (fun a => ?_) i
+  · refine Fin.lastCases ?_ (fun b => ?_) j
+    · simp
+    · intro edge h
+      have vb : v = b := by simpa [collapse] using h
+      subst b
+      exact free (H.adj_symm edge)
+  · refine Fin.lastCases ?_ (fun b => ?_) j
+    · intro edge h
+      have av : a = v := by simpa [collapse] using h
+      subst a
+      exact free edge
+    · intro edge h
+      have ab : a = b := by simpa [collapse] using h
+      subst b
+      exact H.loopless.irrefl _ edge
+
+def contracted {n : ℕ} (H : SimpleGraph (Fin (n+1))) (v : Fin n) : SimpleGraph (Fin n) where
+  Adj i j := i ≠ j ∧ ∃ a b, H.Adj a b ∧ collapse v a = i ∧ collapse v b = j
+  symm := ⟨by rintro i j ⟨ne,a,b,e,rfl,rfl⟩; exact ⟨ne.symm,b,a,H.adj_symm e,rfl,rfl⟩⟩
+  loopless := ⟨fun _ h => h.1 rfl⟩
+
+def inserted {n : ℕ} (H : SimpleGraph (Fin (n+1))) (v : Fin n) : SimpleGraph (Fin (n+1)) where
+  Adj i j := H.Adj i j ∨ (i = v.castSucc ∧ j = Fin.last n) ∨ (i = Fin.last n ∧ j = v.castSucc)
+  symm := ⟨by rintro i j (e | e | e); exact Or.inl (H.adj_symm e); exact Or.inr (Or.inr e.symm); exact Or.inr (Or.inl e.symm)⟩
+  loopless := ⟨by
+    intro i h
+    rcases h with h | ⟨h1,h2⟩ | ⟨h1,h2⟩
+    · exact H.loopless.irrefl _ h
+    · exact Fin.castSucc_ne_last v (h1.symm.trans h2)
+    · exact Fin.castSucc_ne_last v (h2.symm.trans h1)⟩
+
+private def same {n q : ℕ} {H : SimpleGraph (Fin (n+1))} (v : Fin n) (f : Good q H) :=
+  f.val v.castSucc = f.val (Fin.last n)
+
+private def collapsedColour {n q : ℕ} (H : SimpleGraph (Fin (n+1))) (v : Fin n)
+    (free : ¬ H.Adj v.castSucc (Fin.last n)) :
+    {f : Good q H // same v f} ≃ Good q (contracted H v) where
+  toFun s := ⟨fun i => s.val.val i.castSucc, by
+    rintro i j ⟨_,a,b,e,rfl,rfl⟩
+    rw [fibre_colour v s.val.val s.property a,fibre_colour v s.val.val s.property b]
+    exact s.val.property _ _ e⟩
+  invFun f := ⟨⟨fun i => f.val (collapse v i),fun i j e => f.property _ _
+    ⟨distinct_at_edge H v free i j e,i,j,e,rfl,rfl⟩⟩,by simp [same,collapse]⟩
+  left_inv s := by
+    apply Subtype.ext
+    apply Subtype.ext
+    funext i
+    exact fibre_colour v s.val.val s.property i
+  right_inv f := by
+    apply Subtype.ext
+    funext i
+    simp [collapse]
+
+private def insertedColour {n q : ℕ} (H : SimpleGraph (Fin (n+1))) (v : Fin n) :
+    {f : Good q H // ¬ same v f} ≃ Good q (inserted H v) where
+  toFun s := ⟨s.val.val,by
+    rintro i j (e | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩)
+    · exact s.val.property _ _ e
+    · exact s.property
+    · exact Ne.symm s.property⟩
+  invFun f := ⟨⟨f.val,fun i j e => f.property i j (Or.inl e)⟩,f.property _ _ (Or.inr (Or.inl ⟨rfl,rfl⟩))⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+private noncomputable def partition (α : Type) (P : α → Prop) : α ≃ ({a // P a} ⊕ {a // ¬P a}) := by
+  classical
+  exact {
+    toFun := fun a => if h : P a then Sum.inl ⟨a,h⟩ else Sum.inr ⟨a,h⟩
+    invFun := Sum.elim Subtype.val Subtype.val
+    left_inv := by intro a; by_cases h : P a <;> simp [h]
+    right_inv := by rintro (⟨a,ha⟩ | ⟨a,ha⟩) <;> simp [ha] }
+
+theorem graph_count {n q : ℕ} (H : SimpleGraph (Fin (n+1))) (v : Fin n)
+    (free : ¬ H.Adj v.castSucc (Fin.last n)) :
+    Nat.card (Good q H) = Nat.card (Good q (contracted H v)) + Nat.card (Good q (inserted H v)) := by
+  let e := (partition (Good q H) (same v)).trans
+    (Equiv.sumCongr (collapsedColour H v free) (insertedColour H v))
+  simpa only [Nat.card_sum] using Nat.card_congr e
+
+instance {n m : ℕ} (v : Fin n) : DecidableRel (contracted (graph (n+1) m) v).Adj :=
+  fun i j => inferInstanceAs (Decidable (i ≠ j ∧ ∃ a b, (graph (n+1) m).Adj a b ∧ collapse v a = i ∧ collapse v b = j))
+
+instance {n m : ℕ} (v : Fin n) : DecidableRel (inserted (graph (n+1) m) v).Adj :=
+  fun i j => inferInstanceAs (Decidable ((graph (n+1) m).Adj i j ∨ (i = v.castSucc ∧ j = Fin.last n) ∨ (i = Fin.last n ∧ j = v.castSucc)))
+
+def contractMask {n : ℕ} (v : Fin n) (m : ℕ) := encodeGraph (contracted (graph (n+1) m) v)
+def insertMask {n : ℕ} (v : Fin n) (m : ℕ) := encodeGraph (inserted (graph (n+1) m) v)
+noncomputable def count (q n m : ℕ) := Nat.card (Good q (graph n m))
+
+theorem mask_count {n : ℕ} (v : Fin n) (q m : ℕ) (free : ¬ (graph (n+1) m).Adj v.castSucc (Fin.last n)) :
+    count q (n+1) m = count q n (contractMask v m) + count q (n+1) (insertMask v m) := by
+  unfold count contractMask insertMask
+  rw [decode_encode,decode_encode]
+  exact graph_count (graph (n+1) m) v free
+
+end MaskRoundTrip.DeleteContract
