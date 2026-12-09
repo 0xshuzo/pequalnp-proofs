@@ -1794,193 +1794,73 @@ theorem directed_parity_area (m : ℕ) (P : Prot (Word (m+2)) (Word (m+2)) (Fin 
     omega
 
 
-private theorem areaSupport (s : List ℕ) (a : ℕ) :
-    (2*a+1)*s.sum ≤ area s + (a*(a+1))*s.length := by
-  induction s with
-  | nil => simp [area]
-  | cons v tail ih =>
-    have line : (2*a+1)*v ≤ v^2 + a*(a+1) := by
-      have calcZ : (2*(a:ℤ)+1)*v ≤ (v:ℤ)^2+(a:ℤ)*(a+1) := by
-        rcases le_or_gt v a with h|h
-        · have z := mul_nonneg (show (0:ℤ) ≤ (a:ℤ)-v by omega)
-              (show (0:ℤ) ≤ (a:ℤ)+1-v by omega)
-          nlinarith only [z]
-        · have z := mul_nonneg (show (0:ℤ) ≤ (v:ℤ)-a by omega)
-              (show (0:ℤ) ≤ (v:ℤ)-a-1 by omega)
-          nlinarith only [z]
-      exact_mod_cast calcZ
-    change (2*a+1)*(v+tail.sum) ≤ v^2+area tail+(a*(a+1))*(tail.length+1)
-    nlinarith only [line,ih]
-
-
 end ParityTree
 namespace ParityTree
-open AndreevFloor
+private def cutFees : Array ℕ := #[2,4,6,8,10,12,18,24,32,64]
+private def cutTable : Array ℕ := #[0,3,6,9,12,15,18,21,24,0,5,8,13,16,21,24,29,32,0,7,10,15,20,25,30,35,40,0,9,12,17,24,29,34,41,46,0,11,14,19,26,33,38,45,52,0,13,16,21,28,37,42,49,56,0,19,22,27,34,43,54,61,68,0,25,28,33,40,49,60,73,80,0,33,36,41,48,57,68,81,96,0,65,68,73,80,89,100,113,128]
 
-private def xorF (A B : DMFormula n) : DMFormula n :=
-  .or (.and A (dual B)) (.and (dual A) B)
+private abbrev Fee := Fin 10
+private def weight (f : Fee) (v : ℕ) : ℕ := cutTable[9*f.val+v]!
+private def fee (f : Fee) := cutFees[f.val]!
+private theorem weight_base : ∀ f : Fee, weight f 0=0 := by decide +kernel
+private theorem weight_step : ∀ (f : Fee) (i j : Fin 9), i.val+j.val≤8 →
+    weight f (i.val+j.val) ≤ i.val^2+fee f+weight f j.val := by decide +kernel
+private theorem fee_pos (f : Fee) : 0<fee f := by fin_cases f <;> decide
 
-def five_witness : DMFormula 5 :=
-  xorF (xorF (.lit 0 true) (.lit 1 true))
-    (xorF (xorF (.lit 2 true) (.lit 3 true)) (.lit 4 true))
+private theorem weightSum (f : Fee) (l : List ℕ) (h : l.sum≤8) :
+    weight f l.sum ≤ area l + fee f*l.length := by
+  induction l with
+  | nil => simp [weight_base,area]
+  | cons i l ih =>
+    change i+l.sum≤8 at h
+    have p := weight_step f ⟨i,by omega⟩ ⟨l.sum,by omega⟩ h
+    change weight f (i+l.sum) ≤ i^2+fee f+weight f l.sum at p
+    have q := ih (by omega)
+    change weight f (i+l.sum) ≤ i^2+area l+fee f*(l.length+1)
+    rw [Nat.mul_add,Nat.mul_one]
+    omega
 
-theorem five_witness_correct : five_witness.leaves=28 ∧ ∀ x, five_witness.eval x=par x := by
-  constructor
-  · rfl
-  · intro x
-    have table : ∀ a b c d e : Bool,
-        five_witness.eval ![a,b,c,d,e] = par ![a,b,c,d,e] := by decide +kernel
-    have describe : x = ![x 0,x 1,x 2,x 3,x 4] := by
-      funext i
-      fin_cases i <;> rfl
-    calc
-      five_witness.eval x = five_witness.eval ![x 0,x 1,x 2,x 3,x 4] := congrArg _ describe
-      _ = par ![x 0,x 1,x 2,x 3,x 4] := table _ _ _ _ _
-      _ = par x := congrArg _ describe.symm
+private def dirOf (j : Fin 10) : Dir 5 :=
+  (⟨j.val/2,by omega⟩,decide (j.val%2=1))
 
-private abbrev Board (k : ℕ) := Finset (Word k)
-private def SoundAt {k : ℕ} (A B : Board k) (n : ℕ) :=
-  ∀ P : Prot (Word k) (Word k) (Fin k),
-    (∀ x∈A, ∀ y∈B, x (P.run x y) ≠ y (P.run x y)) → n≤P.leaves
-
-/-- One message may be spoken by either player. Zero-mass halves remain admissible. -/
-private def EverySplit {k : ℕ} (price : Board k → Board k → ℕ) (A B : Board k) (c : ℕ) : Prop :=
-  (∀ o : Fin k, (∀ x∈A, ∀ y∈B, x o≠y o) → c≤1) ∧
-  (∀ q : Word k → Bool, c ≤ price (A.filter (fun x => q x=false)) B + price (A.filter (fun x => q x=true)) B) ∧
-  (∀ q : Word k → Bool, c ≤ price A (B.filter (fun y => q y=false)) + price A (B.filter (fun y => q y=true)))
-
-private theorem liftMessage {k : ℕ} (price : Board k → Board k → ℕ)
-    (sound : ∀ A B, SoundAt A B (price A B)) (A B : Board k) (c : ℕ)
-    (w : EverySplit price A B c) : SoundAt A B c := by
-  intro P h
-  cases P with
-  | leaf o => exact w.1 o h
-  | alice q t u =>
-    apply (w.2.1 q).trans
-    apply Nat.add_le_add
-    · exact sound _ _ t (fun x hx y hy => by
-        simpa [Prot.run,(Finset.mem_filter.mp hx).2] using h x (Finset.mem_filter.mp hx).1 y hy)
-    · exact sound _ _ u (fun x hx y hy => by
-        simpa [Prot.run,(Finset.mem_filter.mp hx).2] using h x (Finset.mem_filter.mp hx).1 y hy)
-  | bob q t u =>
-    apply (w.2.2 q).trans
-    apply Nat.add_le_add
-    · exact sound _ _ t (fun x hx y hy => by
-        simpa [Prot.run,(Finset.mem_filter.mp hy).2] using h x hx y (Finset.mem_filter.mp hy).1)
-    · exact sound _ _ u (fun x hx y hy => by
-        simpa [Prot.run,(Finset.mem_filter.mp hy).2] using h x hx y (Finset.mem_filter.mp hy).1)
-
-def FiveCost : Prop := ∀ P : Prot (Word 5) (Word 5) (Fin 5), Solves P (KW par) → 28≤P.leaves
-
-/-- The purely finite hypotheses concern rectangle edge counts and all single-shore
-    partitions. They suffice for an unrestricted protocol, including mixed speakers. -/
-theorem two_cut_certificate (raw next : Board 5 → Board 5 → ℕ)
-    (rawOK : ∀ A B (bins : Dir 5 → List ℕ), GA bins ≤ A.card*B.card →
-      (∀ g, (bins g).sum=(edges A B g).card) → raw A B ≤ max 1 (bagLeaves bins))
-    (nextOK : ∀ A B, EverySplit raw A B (next A B))
-    (rootOK : EverySplit next (shore 5 true) (shore 5 false) 28) : FiveCost := by
-  have rawSound (A B : Board 5) : SoundAt A B (raw A B) := by
-    intro P sol
-    obtain ⟨u,l,a,hs⟩ := directedBags P A B sol
-    exact (rawOK A B u a hs).trans (max_le (treePos P) l)
-  have nextSound (A B : Board 5) := liftMessage raw rawSound A B _ (nextOK A B)
-  intro P good
-  apply liftMessage next nextSound _ _ _ rootOK P
-  intro x hx y hy
-  have px := (Finset.mem_filter.mp hx).2
-  have py := (Finset.mem_filter.mp hy).2
-  have neq : x≠y := by intro e; subst y; rw [px] at py; contradiction
-  have existsBit : ∃ j, x j ≠ y j := by
-    by_contra! h
-    exact neq (funext h)
-  obtain ⟨j,hj⟩ := existsBit
-  exact (good x y ⟨j,px,py,hj⟩).2.2
-
-end ParityTree
-namespace ParityTree
-open scoped BigOperators
-end ParityTree
-namespace ParityTree
-abbrev CutMask := BitVec 16
-abbrev CutIndex := Fin 16
-
-def memberBit (m : CutMask) (x : CutIndex) : Bool := m.toNat.testBit x.val
-private theorem cut_injective : Function.Injective (fun m : CutMask => memberBit m) := by
-  intro a b h
-  apply BitVec.eq_of_toNat_eq
-  apply Nat.eq_of_testBit_eq
-  intro j
-  by_cases hj : j<16
-  · exact congrFun h ⟨j,hj⟩
-  · have le : 2^16≤2^j := Nat.pow_le_pow_right (by decide) (by omega)
-    exact (Nat.testBit_eq_false_of_lt (lt_of_lt_of_le a.isLt le)).trans
-      (Nat.testBit_eq_false_of_lt (lt_of_lt_of_le b.isLt le)).symm
-
-private theorem cut_surjective (q : CutIndex → Bool) : ∃ m : CutMask, memberBit m=q := by
-  classical
-  let e : (CutIndex → Bool) ≃ CutMask := Fintype.equivOfCardEq (by simp [CutIndex,CutMask,Fintype.card_pi_const])
-  have inj : Function.Injective (fun m : CutMask => e (memberBit m)) :=
-    e.injective.comp cut_injective
-  obtain ⟨m,h⟩ := (Finite.surjective_of_injective inj) (e q)
-  exact ⟨m,e.injective h⟩
-
-private def charts (s : Bool) : Array ℕ :=
-  if s then #[1,2,4,7,8,11,13,14,16,19,21,22,25,26,28,31] else
-    #[0,3,5,6,9,10,12,15,17,18,20,23,24,27,29,30]
-private def chart (s : Bool) (i : CutIndex) : Word 5 := fun j => (charts s)[i.val]!.testBit j.val
-private theorem chart_inj : ∀ b, Function.Injective (chart b) := by
-  change ∀ (b : Bool) (i j : Fin 16), chart b i=chart b j → i=j
-  decide +kernel
-private theorem chart_parity : ∀ b i, par (chart b i) = b := by decide +kernel
-private def chartEmb (s : Bool) : CutIndex ↪ Word 5 := ⟨chart s,chart_inj s⟩
-private def chartSet (s : Bool) (m : CutMask) : Finset (Word 5) :=
-  (Finset.univ.filter (fun i => memberBit m i=true)).map (chartEmb s)
-private theorem chart_part (s : Bool) (m : CutMask) (q : Word 5 → Bool) :
-    ∃ v : CutMask, (chartSet s m).filter (fun x => q x=false)=chartSet s (m &&& ~~~v) ∧
-      (chartSet s m).filter (fun x => q x=true)=chartSet s (m &&& v) := by
-  classical
-  obtain ⟨v,h⟩ := cut_surjective (fun i => q (chart s i))
-  have split (v' : CutMask) (c : Bool) (test : ∀ i, memberBit v' i = decide (q (chart s i)=c)) :
-      (chartSet s m).filter (fun x => q x=c)=chartSet s (m &&& v') := by
-    ext x
-    simp only [chartSet,Finset.mem_filter,Finset.mem_map,Finset.mem_univ,true_and]
-    have prod (i : CutIndex) : memberBit (m &&& v') i = (memberBit m i && memberBit v' i) := by
-      simp [memberBit,BitVec.toNat_and,Nat.testBit_and]
+private noncomputable def dirEquiv : Fin 10 ≃ Dir 5 :=
+  Equiv.ofBijective dirOf (by
     constructor
-    · rintro ⟨⟨i,hi,rfl⟩,hc⟩
-      exact ⟨i,by rw [prod,test]; simpa [hi] using hc,rfl⟩
-    · rintro ⟨i,hi,rfl⟩
-      rw [prod,test,Bool.and_eq_true] at hi
-      exact ⟨⟨i,hi.1,rfl⟩,of_decide_eq_true hi.2⟩
-  refine ⟨v, split _ false ?_, split _ true ?_⟩
-  · intro i
-    have hq := congrFun h i
-    have comp : memberBit (~~~v) i = !(memberBit v i) := by
-      change ((~~~v).getLsbD i.val) = !(v.getLsbD i.val)
-      simp [i.isLt]
-    rw [comp,hq]
-    cases q (chart s i) <;> decide
-  · intro i
-    rw [show memberBit v i=q (chart s i) from congrFun h i]
-    simp
+    · change ∀ a b : Fin 10, dirOf a = dirOf b → a=b
+      decide +kernel
+    · change ∀ g : Dir 5, ∃ a : Fin 10, dirOf a=g
+      decide +kernel)
 
-private def cutCount (m : CutMask) := (Finset.univ.filter (fun i => memberBit m i=true)).card
-private theorem chart_card (s : Bool) (m : CutMask) : (chartSet s m).card = cutCount m := by
-  simp [chartSet,cutCount]
+-- Ceil((sum of per-orientation charges − rectangular area)/fee).
+private def onePrice (a : ℕ) (e : Fin 10 → ℕ) (f : Fee) :=
+  ((∑ j, weight f (e j))+fee f-1-a)/fee f
 
-private theorem chart_root
-    (bound : SoundAt (chartSet true 65535) (chartSet false 65535) 28) : FiveCost := by
-  intro P good
-  apply bound P
-  intro x hx y hy
-  have px : par x=true := by
-    obtain ⟨i,_,rfl⟩ := Finset.mem_map.mp hx
-    exact chart_parity _ _
-  have py : par y=false := by
-    obtain ⟨i,_,rfl⟩ := Finset.mem_map.mp hy
-    exact chart_parity _ _
-  have neq : x≠y := by intro e; subst y; rw [px] at py; contradiction
-  have existsBit : ∃ j,x j≠y j := by by_contra! h; exact neq (funext h)
-  obtain ⟨j,hj⟩ := existsBit
-  exact (good x y ⟨j,px,py,hj⟩).2.2
+private def allPrices (a : ℕ) (e : Fin 10 → ℕ) :=
+  max 1 (Finset.univ.sup (onePrice a e))
+
+private theorem onePrice_ok (a : ℕ) (bins : Dir 5 → List ℕ) (f : Fee)
+    (small : ∀ g, (bins g).sum≤8) (ha : GA bins ≤ a) :
+    onePrice a (fun j => (bins (dirOf j)).sum) f ≤ bagLeaves bins := by
+  have bound := Finset.sum_le_sum (s:=Finset.univ) (fun g _ => weightSum f (bins g) (small g))
+  rw [Finset.sum_add_distrib, ←Finset.mul_sum] at bound
+  have equiv : (∑ j : Fin 10, weight f (bins (dirOf j)).sum) =
+      ∑ g, weight f (bins g).sum := by
+    exact Equiv.sum_comp dirEquiv (fun g => weight f (bins g).sum)
+  have limit : (∑ j : Fin 10, weight f (bins (dirOf j)).sum) ≤ a+fee f*bagLeaves bins := by
+    rw [equiv]
+    exact bound.trans (Nat.add_le_add_right ha _)
+  have hf := fee_pos f
+  unfold onePrice
+  apply Nat.le_of_lt_succ
+  apply (Nat.div_lt_iff_lt_mul hf).2
+  rw [Nat.succ_mul,Nat.mul_comm (bagLeaves bins)]
+  change ((∑ j, weight f (bins (dirOf j)).sum)+fee f-1-a) < fee f*bagLeaves bins+fee f
+  omega
+
+private theorem allPrices_ok (a : ℕ) (bins : Dir 5 → List ℕ)
+    (small : ∀ g, (bins g).sum≤8) (ha : GA bins ≤ a) :
+    allPrices a (fun j => (bins (dirOf j)).sum) ≤ max 1 (bagLeaves bins) := by
+  apply max_le_max (Nat.le_refl _)
+  exact Finset.sup_le (fun f _ => onePrice_ok a bins f small ha)
+
 end ParityTree
