@@ -1,0 +1,302 @@
+import Mathlib
+
+namespace MatchingRectangleFloor.UniformSamples
+open Finset
+
+theorem balance {P D : Type} [Fintype P] [Fintype D] [DecidableEq D]
+    (f : P → D)
+    (move : ∀ b c : D, ∃ e : Equiv.Perm P, ∀ p, f p=b ↔ f (e p)=c)
+    (h : D → ℚ) :
+    (Fintype.card D : ℚ) * ∑ p, h (f p) = (Fintype.card P : ℚ) * ∑ d,h d := by
+  classical
+  let cnt := fun d : D => ∑ p : P, if f p=d then (1:ℚ) else 0
+  have equal (b c : D) : cnt b=cnt c := by
+    obtain ⟨e,transport⟩ := move b c
+    change (∑ p : P,if f p=b then (1:ℚ) else 0)=_
+    calc
+      _ = ∑ p : P, if f (e p)=c then (1:ℚ) else 0 := by
+        apply sum_congr rfl
+        intro p _
+        simp only [transport]
+      _ = _ := Equiv.sum_comp e (fun p => if f p=c then (1:ℚ) else 0)
+  have decompose (g : D → ℚ) : (∑ p : P,g (f p))=∑ d : D,cnt d*g d := by
+    simp only [cnt,sum_mul]
+    rw [sum_comm]
+    apply sum_congr rfl
+    intro p _
+    simp [ite_mul]
+  have total := decompose (fun _ => 1)
+  simp at total
+  rw [decompose]
+  simp only [mul_sum,sum_mul]
+  apply sum_congr rfl
+  intro d _
+  have eq : (Fintype.card D : ℚ)*cnt d=Fintype.card P := by
+    rw [total]
+    simp only [equal _ d,sum_const,card_univ,nsmul_eq_mul]
+  rw [← mul_assoc,eq]
+
+def post {V : Type} (s : Equiv.Perm V) : Equiv.Perm (Equiv.Perm V) where
+  toFun p := p.trans s
+  invFun p := p.trans s.symm
+  left_inv := by intro p; ext x; simp
+  right_inv := by intro p; ext x; simp
+
+theorem one {V : Type} [Fintype V] [DecidableEq V] (a : V) (h : V → ℚ) :
+    (Fintype.card V : ℚ) * ∑ p : Equiv.Perm V,h (p a) =
+      (Fintype.card (Equiv.Perm V) : ℚ) * ∑ d,h d := by
+  apply balance (fun p : Equiv.Perm V => p a) _ h
+  intro b c
+  let s := Equiv.swap b c
+  refine ⟨post s,?_⟩
+  intro p
+  change p a=b ↔ s (p a)=c
+  rw [← show s b=c from Equiv.swap_apply_left b c,s.injective.eq_iff]
+
+theorem two_points {V : Type} [DecidableEq V] {a b x y : V} (hab : a≠b) (hxy : x≠y) :
+    ∃ p : Equiv.Perm V,p a=x ∧ p b=y := by
+  let s := Equiv.swap a x
+  have h : s a=x := Equiv.swap_apply_left a x
+  have ne : x≠s b := fun e => hab (s.injective (h.trans e))
+  refine ⟨s.trans (Equiv.swap (s b) y),?_,Equiv.swap_apply_left _ _⟩
+  change Equiv.swap (s b) y (s a)=x
+  rw [h,Equiv.swap_apply_of_ne_of_ne ne hxy]
+
+abbrev Distinct (V : Type) := {p : V × V // p.1≠p.2}
+
+theorem two {V : Type} [Fintype V] [DecidableEq V] (a b : V) (ab : a≠b)
+    (h : Distinct V → ℚ) :
+    (Fintype.card (Distinct V) : ℚ) *
+      ∑ p : Equiv.Perm V,h ⟨(p a,p b),fun eq => ab (p.injective eq)⟩ =
+      (Fintype.card (Equiv.Perm V) : ℚ) * ∑ d,h d := by
+  let f (p : Equiv.Perm V) : Distinct V := ⟨(p a,p b),fun eq => ab (p.injective eq)⟩
+  apply balance f _ h
+  intro u v
+  obtain ⟨s,s₁,s₂⟩ := two_points u.property v.property
+  refine ⟨post s,?_⟩
+  intro p
+  constructor
+  · intro eq
+    apply Subtype.ext
+    exact Prod.ext ((congrArg s (congrArg (fun z : Distinct V => z.val.1) eq)).trans s₁)
+      ((congrArg s (congrArg (fun z : Distinct V => z.val.2) eq)).trans s₂)
+  · intro eq
+    apply Subtype.ext
+    exact Prod.ext (s.injective ((congrArg (fun z : Distinct V => z.val.1) eq).trans s₁.symm))
+      (s.injective ((congrArg (fun z : Distinct V => z.val.2) eq).trans s₂.symm))
+
+end MatchingRectangleFloor.UniformSamples
+
+namespace MatchingRectangleFloor.UniformSamples
+open Finset
+
+def diagonalEquiv (V : Type) [DecidableEq V] : V ⊕ Distinct V ≃ V × V where
+  toFun
+    | .inl x => (x,x)
+    | .inr q => q.val
+  invFun q := if h : q.1=q.2 then .inl q.1 else .inr ⟨q,h⟩
+  left_inv := by rintro (x|q); · simp
+                 · simp [q.property]
+  right_inv := by rintro ⟨a,b⟩; by_cases h : a=b <;> simp [h]
+
+theorem distinct_size (V : Type) [Fintype V] [DecidableEq V] :
+    (Fintype.card (Distinct V) : ℚ) = (Fintype.card V : ℚ)*((Fintype.card V : ℚ)-1) := by
+  have q := Fintype.card_congr (diagonalEquiv V)
+  rw [Fintype.card_sum,Fintype.card_prod] at q
+  have q' : (Fintype.card V : ℚ) + Fintype.card (Distinct V) =
+      (Fintype.card V : ℚ) * Fintype.card V := by exact_mod_cast q
+  linarith
+
+theorem off_sum {V : Type} [Fintype V] [DecidableEq V] (a b : V → ℚ)
+    (ha : ∑ x,a x=0) :
+    (∑ q : Distinct V,a q.val.1*b q.val.2) = -∑ x,a x*b x := by
+  let f := fun q : V × V => a q.1*b q.2
+  have e := Equiv.sum_comp (diagonalEquiv V) f
+  rw [Fintype.sum_sum_type,Fintype.sum_prod_type] at e
+  change (∑ x,a x*b x) + (∑ q : Distinct V,a q.val.1*b q.val.2) = ∑ i,∑ j,a i*b j at e
+  simp only [←mul_sum,←sum_mul,ha,zero_mul] at e
+  linarith
+
+theorem permutation_variance {V : Type} [Fintype V] [DecidableEq V]
+    (B : V → V → ℚ) (hcard : 0 < Fintype.card V)
+    (rows : ∀ i,∑ x,B i x=0) (cols : ∀ x,∑ i,B i x=0) :
+    ((Fintype.card V : ℚ)-1) * ∑ p : Equiv.Perm V,(∑ i,B i (p i))^2 =
+      (Fintype.card (Equiv.Perm V) : ℚ) * ∑ i,∑ x,(B i x)^2 := by
+  let k := (Fintype.card V : ℚ)
+  let n := (Fintype.card (Equiv.Perm V) : ℚ)
+  let cross := fun i j : V => ∑ x,B i x*B j x
+  let prod := fun (p : Equiv.Perm V) (i j : V) => B i (p i)*B j (p j)
+  have term (i j : V) : k*(k-1)*(∑ p,prod p i j)=
+      n*((if i=j then k*cross i j else 0)-cross i j) := by
+    by_cases e : i=j
+    · subst j
+      simp only [ite_true]
+      have a := one i (fun x => B i x*B i x)
+      change k*(∑ p,prod p i i)=n*cross i i at a
+      ring_nf at a ⊢
+      nlinarith [congrArg (fun t : ℚ => t*k) a]
+    · have a := two i j e (fun q => B i q.val.1*B j q.val.2)
+      rw [distinct_size,off_sum _ _ (rows i)] at a
+      simpa [k,n,cross,prod,e] using a
+  have all := Finset.sum_congr rfl (s₁ := (univ : Finset V))
+    (fun i _ => Finset.sum_congr rfl (s₁ := (univ : Finset V)) (fun j _ => term i j))
+  have rearrange : (∑ i,∑ j,∑ p,prod p i j)=∑ p : Equiv.Perm V,(∑ i,B i (p i))^2 := by
+    calc
+      _ = ∑ i,∑ p,∑ j,prod p i j := by apply sum_congr rfl;intro i _;rw [sum_comm]
+      _ = ∑ p,∑ i,∑ j,prod p i j := sum_comm
+      _ = _ := by
+        apply sum_congr rfl
+        intro p _
+        simp only [prod,←mul_sum,←sum_mul,pow_two]
+  have cancel : (∑ i,∑ j,cross i j)=0 := by
+    unfold cross
+    calc
+      _ = ∑ i,∑ x,∑ j,B i x*B j x := by apply sum_congr rfl;intro i _;rw [sum_comm]
+      _ = 0 := by simp [←mul_sum,cols]
+  simp only [←mul_sum] at all
+  rw [rearrange] at all
+  have centered : (∑ i : V,∑ j : V,((if i=j then k*cross i j else 0)-cross i j)) =
+      k * ∑ i,∑ x,B i x^2 := by
+    simp only [sum_sub_distrib,cancel,sub_zero]
+    simp [cross,←mul_sum,pow_two]
+  rw [centered] at all
+  have hk : 0<k := by dsimp only [k]; exact_mod_cast hcard
+  change (k-1)*_ = n*_
+  apply (mul_left_cancel₀ (ne_of_gt hk))
+  linear_combination all
+
+end MatchingRectangleFloor.UniformSamples
+
+namespace MatchingRectangleFloor.UniformSamples
+open Finset
+
+theorem signed_cauchy {P : Type} [Fintype P] [DecidableEq P] (h : P → ℚ)
+    (hn : 0 < Fintype.card P) (zero : ∑ p,h p=0) (U : Finset P) :
+    (2 * ∑ p∈U,h p)^2 ≤ (Fintype.card P : ℚ) * ∑ p,h p^2 := by
+  let t (p : P) := if p∈U then h p else -h p
+  let s := ∑ p,t p
+  let n := (Fintype.card P : ℚ)
+  have ss : s=2*∑ p∈U,h p := by
+    have form (p : P) : t p=2*(if p∈U then h p else 0) - h p := by
+      by_cases a : p∈U <;> simp [a,t] <;> ring
+    simp [s,form,sum_sub_distrib,←mul_sum,zero]
+  have ts (p : P) : t p^2=h p^2 := by unfold t; split <;> ring
+  have nonneg : 0 ≤ ∑ p,(n*t p-s)^2 := sum_nonneg (fun _ _ => sq_nonneg _)
+  have form (p : P) : (n*t p-s)^2 = n^2*h p^2 - (2*n*s)*t p+s^2 := by rw [←ts];ring
+  simp only [form,sum_add_distrib,sum_sub_distrib,←mul_sum,sum_const,card_univ,nsmul_eq_mul] at nonneg
+  change 0 ≤ n^2 * (∑ p,h p^2) - (2*n*s)*s + n*s^2 at nonneg
+  have pos : 0<n := by dsimp [n];exact_mod_cast hn
+  rw [←ss]
+  apply (mul_le_mul_iff_right₀ pos).mp
+  nlinarith
+
+theorem energy {V : Type} [Fintype V] (B : V → V → ℚ) (u v : V → ℚ)
+    (row : ∀ i,∑ x,B i x=0) (col : ∀ x,∑ i,B i x=0)
+    (binary : ∀ i x,(B i x+u i+v x)^2=1/4) :
+    4*(∑ i,∑ x,B i x^2) ≤ (Fintype.card V : ℚ)^2 := by
+  have a : (∑ i,∑ x,u i*B i x)=0 := by simp [←mul_sum,row]
+  have b : (∑ i,∑ x,v x*B i x)=0 := by rw [sum_comm];simp [←mul_sum,col]
+  have cross (i x : V) : (B i x+u i+v x)^2 =
+      B i x^2 + (u i+v x)^2 + 2*(u i*B i x) + 2*(v x*B i x) := by ring
+  have t : (∑ i,∑ x,(B i x+u i+v x)^2) =
+      (∑ i,∑ x,B i x^2) + ∑ i,∑ x,(u i+v x)^2 := by
+    simp only [cross,sum_add_distrib,←mul_sum,a,b,row,mul_zero,add_zero,sum_const_zero]
+  have pos : 0 ≤ ∑ i,∑ x,(u i+v x)^2 := sum_nonneg (fun _ _ => sum_nonneg (fun _ _ => sq_nonneg _))
+  simp only [binary,sum_const,card_univ,nsmul_eq_mul] at t
+  nlinarith
+
+theorem centered_sum {V : Type} [Fintype V] [DecidableEq V] (B : V → V → ℚ)
+    (hc : 0 < Fintype.card V) (rows : ∀ i,∑ x,B i x=0) :
+    (∑ p : Equiv.Perm V,∑ i,B i (p i))=0 := by
+  have zero (i : V) : (∑ p : Equiv.Perm V,B i (p i))=0 := by
+    have a := one i (B i)
+    rw [rows i,mul_zero] at a
+    exact (mul_eq_zero.mp a).resolve_left (by exact_mod_cast (Nat.ne_of_gt hc))
+  rw [sum_comm]
+  simp [zero]
+
+theorem deviation {V : Type} [Fintype V] [DecidableEq V] (B : V → V → ℚ) (u v : V → ℚ)
+    (hc : 1 < Fintype.card V) (row : ∀ i,∑ x,B i x=0) (col : ∀ x,∑ i,B i x=0)
+    (binary : ∀ i x,(B i x+u i+v x)^2=1/4)
+    (U : Finset (Equiv.Perm V)) :
+    16*((Fintype.card V : ℚ)-1) * (∑ p∈U,∑ i,B i (p i))^2 ≤
+      (Fintype.card (Equiv.Perm V) : ℚ)^2*(Fintype.card V : ℚ)^2 := by
+  let k := (Fintype.card V : ℚ)
+  let n := (Fintype.card (Equiv.Perm V) : ℚ)
+  let S := (∑ p∈U,∑ i,B i (p i))
+  let sq := ∑ p : Equiv.Perm V,(∑ i,B i (p i))^2
+  let E := ∑ i,∑ x,B i x^2
+  have hk := Nat.zero_lt_of_lt hc
+  have H := signed_cauchy (fun (p : Equiv.Perm V) => ∑ i,B i (p i))
+    Fintype.card_pos (centered_sum B hk row) U
+  change (2*S)^2≤n*sq at H
+  have Q := permutation_variance B hk row col
+  change (k-1)*sq=n*E at Q
+  have L := energy B u v row col binary
+  change 4*E ≤ k^2 at L
+  have hk' : 1≤k := by dsimp [k];exact_mod_cast (Nat.le_of_lt hc)
+  have hh := mul_le_mul_of_nonneg_left H (show 0≤4*(k-1) by linarith)
+  have ee := mul_le_mul_of_nonneg_left L (sq_nonneg n)
+  change 16*(k-1)*S^2 ≤ n^2*k^2
+  nlinarith [congrArg (fun z : ℚ => 4*n*z) Q]
+
+end MatchingRectangleFloor.UniformSamples
+namespace MatchingRectangleFloor.UniformSamples
+open Finset
+
+theorem binary_decomposition {V : Type} [Fintype V] [DecidableEq V] (A : V → V → ℚ)
+    (bit : ∀ i j,A i j=0 ∨ A i j=1) (hc : 1 < Fintype.card V) :
+    ∃ (B : V → V → ℚ) (u v : V → ℚ),
+      (∀ i,∑ j,B i j=0) ∧ (∀ j,∑ i,B i j=0) ∧
+      (∀ i j,(B i j+u i+v j)^2=1/4) ∧
+      ∀ p : Equiv.Perm V,(Fintype.card V : ℚ)*(∑ i,B i (p i)) =
+        Fintype.card V * (∑ i,A i (p i)) - ∑ i,∑ j,A i j := by
+  let k := (Fintype.card V : ℚ)
+  let M := ∑ i,∑ j,A i j
+  let row := fun i => (∑ j,A i j)/k
+  let col := fun j => (∑ i,A i j)/k
+  let g := M / k^2
+  let B := fun i j => A i j-row i-col j+g
+  have kn : k≠0 := by dsimp [k];exact_mod_cast (Nat.ne_of_gt (Nat.zero_lt_of_lt hc))
+  have rsum : (∑ i,row i)=M/k := by simp only [row,←sum_div,M]
+  have csum : (∑ j,col j)=M/k := by simp only [col,←sum_div];rw [sum_comm] <;> rfl
+  have scale : k*g=M/k := by dsimp [g];field_simp <;> ring
+  refine ⟨B,fun i=>row i-1/2,fun j=>col j-g,?_,?_,?_,?_⟩
+  · intro i
+    simp only [B,sum_add_distrib,sum_sub_distrib,sum_const,card_univ,nsmul_eq_mul,csum]
+    change (∑ j,A i j) - k*row i - M/k + k*g=0
+    rw [scale]
+    dsimp [row];field_simp <;> ring
+  · intro j
+    simp only [B,sum_add_distrib,sum_sub_distrib,sum_const,card_univ,nsmul_eq_mul,rsum]
+    change (∑ i,A i j) - M/k - k*col j + k*g=0
+    rw [scale]
+    dsimp [col];field_simp <;> ring
+  · intro i j
+    rcases bit i j with e|e <;> dsimp [B] <;> rw [e] <;> ring
+  · intro p
+    have same := Equiv.sum_comp p col
+    simp only [B,sum_add_distrib,sum_sub_distrib,sum_const,card_univ,nsmul_eq_mul,same,rsum,csum]
+    change k*((∑ i,A i (p i)) - M/k - M/k + k*g)=k*(∑ i,A i (p i))-M
+    rw [scale];field_simp <;> ring
+
+end MatchingRectangleFloor.UniformSamples
+
+namespace MatchingRectangleFloor.UniformSamples
+open Finset
+
+/-- For every binary square matrix and every subset of permutations,
+the sum of the centered selected assignment weights obeys the sharp
+variance-based bound used for singleton-image matching rectangles. -/
+theorem binary_deviation {V : Type} [Fintype V] [DecidableEq V] (A : V → V → ℚ)
+    (bit : ∀ i j,A i j=0 ∨ A i j=1) (hc : 1 < Fintype.card V)
+    (U : Finset (Equiv.Perm V)) :
+    16*((Fintype.card V : ℚ)-1) *
+        (∑ p∈U, ((Fintype.card V : ℚ)*(∑ i,A i (p i))-(∑ i,∑ j,A i j)))^2
+      ≤ (Fintype.card (Equiv.Perm V) : ℚ)^2*(Fintype.card V : ℚ)^4 := by
+  obtain ⟨B,u,v,row,col,bin,e⟩ := binary_decomposition A bit hc
+  have bound := deviation B u v hc row col bin U
+  simp only [←e,←mul_sum]
+  have scaled := mul_le_mul_of_nonneg_left bound (sq_nonneg (Fintype.card V : ℚ))
+  nlinarith
+end MatchingRectangleFloor.UniformSamples
