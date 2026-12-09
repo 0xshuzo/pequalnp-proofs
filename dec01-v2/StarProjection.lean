@@ -1505,670 +1505,74 @@ theorem matching_kw_depth_harmonic (k d h : ℕ) (hh : k+1 ≤ 2^h)
   omega
 
 end MatchingRectangleFloor.PairProfiles
-namespace MatchingRectangleFloor.Radial
-open Finset
-variable {V : Type} [Fintype V] [DecidableEq V]
-theorem null_of_smaller {t : ℕ} (A : Finset V) (ha : A.card<t) (f : Finset V → ℚ)
-    (rad : RadialAt t A f) (down : VanishesDown t f) :
-    ∀ S : Finset V, S.card=t → f S=0 := by
-  classical
-  suffices H : ∀ n (S : Finset V),S.card=t → t-(S∩A).card=n → f S=0 by
-    intro S hS
-    exact H _ S hS rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro S hs measure
-    by_cases contained : S⊆A
-    · have h := card_le_card contained
-      omega
-    · obtain ⟨x,hx,out⟩ := Finset.not_subset.mp contained
-      let Z := S.erase x
-      let D := univ \ Z
-      have ne : x∉Z := by simp [Z]
-      have cz : Z.card+1=t := by dsimp [Z];rw [card_erase_of_mem hx];have := card_pos.mpr ⟨x,hx⟩; omega
-      have iz : Z∩A=S∩A := by
-        ext y
-        by_cases hy : y=x
-        · subst y;simp [Z,out]
-        · simp [Z,hy]
-      have val (y : V) (hy : y∈D) : f (insert y Z) = if y∈A then 0 else f S := by
-        have zn : y∉Z := (mem_sdiff.mp hy).2
-        have id : (insert y Z).card=t := by rw [card_insert_of_notMem zn];exact cz
-        split
-        next inside =>
-          have il : insert y Z ∩ A = insert y (Z∩A) := by ext i;simp [inside,or_and_right,and_comm]
-          have ni : y∉Z∩A := fun e => zn (mem_inter.mp e).1
-          have smaller : t-((insert y Z)∩A).card < n := by
-            rw [il,card_insert_of_notMem ni,iz]
-            have sub : (S∩A).card ≤ Z.card := by rw [←iz];exact card_le_card inter_subset_left
-            omega
-          exact ih _ smaller _ id rfl
-        next outside =>
-          apply rad _ _ id hs
-          have il : insert y Z ∩ A = Z∩A := by ext i;by_cases e : i=y <;> simp [e,outside]
-          rw [il,iz]
-      have sum := down Z cz
-      change (∑ y∈D,f (insert y Z))=0 at sum
-      have form : (∑ y∈D,f (insert y Z)) = ((D.filter fun y => y∉A).card : ℚ)*(f S) := by
-        calc
-          _ = ∑ y∈D, if y∈A then 0 else f S := sum_congr rfl val
-          _ = ∑ _y∈D.filter (fun y => y∉A),f S := by rw [sum_filter];simp
-          _ = _ := by simp [nsmul_eq_mul]
-      have xx : x∈D.filter (fun y => y∉A) := mem_filter.mpr ⟨mem_sdiff.mpr ⟨mem_univ _,ne⟩,out⟩
-      rw [form] at sum
-      exact (mul_eq_zero.mp sum).resolve_left (by exact_mod_cast (Finset.card_ne_zero.mpr ⟨x,xx⟩))
-
-end MatchingRectangleFloor.Radial
-
-namespace MatchingRectangleFloor.LayerOrbit
-open Finset Radial Values
-variable {V : Type} [Fintype V] [DecidableEq V]
-def mixed (f g : ℕ → ℚ) (A B C D : Finset V) :=
-  ∑ p : Equiv.Perm V,matrix f (act p A) C * matrix g (act p B) D
-theorem mixed_row_orbit (f g : ℕ → ℚ) (q : Equiv.Perm V) (A B C D : Finset V) :
-    mixed f g (act q A) (act q B) C D=mixed f g A B C D := by
-  let z := fun p : Equiv.Perm V => matrix f (act p A) C * matrix g (act p B) D
-  exact (by simpa [mixed,z,premult,act_trans] using Equiv.sum_comp (premult q) z)
-
-theorem mixed_zero (f g : ℕ → ℚ) (A B C D : Finset V) {u : ℕ}
-    (less : A.card < u) (hb : B.card=u) (hd : VanishesDown u (matrix g D)) :
-    mixed f g A B C D = 0 := by
-  have rad : RadialAt u A (fun X => mixed f g A X C D) := by
-    intro X Y hx hy eq
-    obtain ⟨p,hA,hX⟩ := transitive (A:=A) (B:=X) (C:=A) (D:=Y) rfl (hx.trans hy.symm)
-      (by simpa [inter_comm A] using eq)
-    simpa [hA,hX] using (mixed_row_orbit f g p A X C D).symm
-  have down : VanishesDown u (fun X => mixed f g A X C D) := by
-    intro Z hz
-    unfold mixed
-    rw [sum_comm]
-    apply sum_eq_zero
-    intro p _
-    have h := transport_down u (matrix g D) hd p Z hz
-    rw [←mul_sum]
-    simp only [matrix_symm g _ D,h,mul_zero]
-  exact null_of_smaller A less _ rad down B hb
-
-theorem physical_mixed_zero {k t u : ℕ} (hk : Fintype.card V=k) (large : 2*u≤k) (tu : t<u)
-    (A C : Level V t) (B D : Level V u) :
-    (∑ p : Equiv.Perm V,profile k t ((act p A.val)∩C.val).card * profile k u ((act p B.val)∩D.val).card)=0 :=
-  mixed_zero (profile k t) (profile k u) A.val B.val C.val D.val (A.property.trans_lt tu) B.property (actual_down k u hk large D.val D.property)
-end MatchingRectangleFloor.LayerOrbit
-namespace MatchingRectangleFloor.Harmonic
-open Finset
-theorem energy {I R : Type} [Fintype I] [DecidableEq I] [Fintype R]
-    (P : I → I → ℚ) (g : R → I → ℚ) (d : ℚ) (dn : 0 ≤ d)
-    (symmetric : ∀ i j,P i j=P j i)
-    (square : ∀ i j,(∑ k,P i k*P k j)=P i j)
-    (mom : ∀ i j,d*(∑ r,g r i*g r j)=(Fintype.card R : ℚ)*P i j)
-    (T : Finset I) :
-    d*(∑ r : R,(∑ i∈T,g r i)^2) ≤ (Fintype.card R : ℚ)*T.card := by
-  classical
-  let f := fun r => ∑ i∈T,g r i
-  have total : d*(∑ r,f r^2)=(Fintype.card R : ℚ)*(∑ i∈T,∑ j∈T,P i j) := by
-    have each (r : R) : f r^2=∑ i∈T,∑ j∈T,g r i*g r j := by
-      dsimp only [f]
-      rw [pow_two,sum_mul]
-      exact sum_congr rfl (fun i _ => mul_sum _ _ _)
-    have switch : (∑ r,f r^2)=∑ i∈T,∑ j∈T,∑ r,g r i*g r j := by
-      simp only [each]
-      rw [sum_comm]
-      exact sum_congr rfl (fun i _ => sum_comm)
-    rw [switch]
-    simp only [mul_sum]
-    apply sum_congr rfl
-    intro i _
-    exact sum_congr rfl (fun j _ => by simpa only [mul_sum] using mom i j)
-  exact total.le.trans (mul_le_mul_of_nonneg_left (project P symmetric square T) (by positivity))
-end MatchingRectangleFloor.Harmonic
-namespace MatchingRectangleFloor.LayerOrbit
-open Finset Radial Values
-variable {V : Type} [Fintype V] [DecidableEq V]
-theorem physical_energy (t : ℕ) (g : ℕ → ℚ) (a : ℚ) (gt : g t=a) (ap : 0<a)
-    (down : ∀ S : Finset V,S.card=t → VanishesDown t (matrix g S))
-    (norm : ∀ S : Level V t,(∑ X : Level V t,(matrix g S.val X.val)^2)=a)
-    (T : Finset (Level V t × Level V t)) :
-    ((Fintype.card (Level V t) : ℚ)*a) *
-      (∑ p : Equiv.Perm V,(∑ x∈T,matrix g (act p x.1.val) x.2.val)^2) ≤
-      (Fintype.card (Equiv.Perm V) : ℚ)*T.card := by
-  let P := fun x y : Level V t × Level V t => matrix g x.1.val y.1.val * matrix g x.2.val y.2.val
-  have sqP (x y : Level V t × Level V t) : (∑ z,P x z*P z y) = P x y := by
-    rw [Fintype.sum_prod_type]
-    have e (i j : Level V t) :
-      P x (i,j)*P (i,j) y=(matrix g x.1.val i.val*matrix g i.val y.1.val)*
-        (matrix g x.2.val j.val*matrix g j.val y.2.val) := by dsimp [P];ring
-    simp only [e,←mul_sum,←sum_mul]
-    change conv t g x.1.val y.1.val*conv t g x.2.val y.2.val = _
-    rw [full_square t g a gt ap.ne' down norm, full_square t g a gt ap.ne' down norm]
-  exact MatchingRectangleFloor.Harmonic.energy P _ _ (by positivity)
-    (fun x y => by dsimp [P];rw [matrix_symm g x.1.val y.1.val,matrix_symm g x.2.val y.2.val])
-    sqP (fun x y => exact_covariance t g a gt ap.ne' down norm x.1 y.1 x.2 y.2) T
-
-theorem instance_energy {k t : ℕ} (hk : Fintype.card V=k) (ht : 2*t≤k)
-    (T : Finset (Level V t × Level V t)) :
-    ((k.choose t : ℚ)*alpha k t) *
-      (∑ p : Equiv.Perm V,(∑ x∈T,profile k t ((act p x.1.val)∩x.2.val).card)^2) ≤
-        (Fintype.card (Equiv.Perm V) : ℚ)*T.card := by
-  have h := physical_energy t (profile k t) (alpha k t) (Values.diagonal k t ht) (alpha_pos k t)
-    (fun S hs => actual_down k t hk ht S hs)
-    (fun S => by
-      rw [level_sum t (fun X => matrix (profile k t) S.val X ^ 2)]
-      simpa only [matrix,inter_comm S.val] using square_layer k t hk ht S.val S.property)
-    T
-  simpa only [level_card,hk,matrix] using h
-
-end MatchingRectangleFloor.LayerOrbit
-namespace MatchingRectangleFloor.Harmonic
-open Finset
-theorem combine_energy {I R : Type} [DecidableEq I] [Fintype R] (K : Finset I) (f : I → R → ℚ)
-    (orth : ∀ i∈K,∀ j∈K,i≠j → (∑ r,f i r*f j r)=0) :
-    (∑ r : R,(∑ i∈K,f i r)^2) = ∑ i∈K,∑ r : R,(f i r)^2 := by
-  classical
-  have expand (r : R) : (∑ i∈K,f i r)^2=∑ i∈K,∑ j∈K,f i r*f j r := by
-    simp only [pow_two,sum_mul,mul_sum]
-    exact sum_comm
-  simp only [expand]
-  rw [sum_comm]
-  apply sum_congr rfl
-  intro i hi
-  rw [sum_comm,sum_eq_single_of_mem i hi]
-  · simp only [pow_two]
-  · intro j hj ne
-    exact orth i hi j hj (Ne.symm ne)
-end MatchingRectangleFloor.Harmonic
-
-namespace MatchingRectangleFloor.LayerOrbit
-open Finset Values
-variable {V : Type} [Fintype V] [DecidableEq V]
-
-abbrev Pair (V : Type) (t : ℕ) := Level V t × Level V t
-def pairScore (k t : ℕ) (p : Equiv.Perm V) (x : Pair V t) :=
-  profile k t ((act p x.1.val)∩x.2.val).card
-def dimension (k t : ℕ) : ℚ := (k.choose t : ℚ)*alpha k t
-
-theorem dimension_pos {k t : ℕ} (ht : 2*t≤k) : 0 < dimension k t := by
-  apply mul_pos _ (alpha_pos k t)
-  exact_mod_cast Nat.choose_pos (by omega : t≤k)
-
-theorem pair_orthogonal {k t u : ℕ} (hk : Fintype.card V=k) (tu : t<u) (hu : 2*u≤k)
-    (T : Finset (Pair V t)) (U : Finset (Pair V u)) :
-    (∑ p : Equiv.Perm V,(∑ x∈T,pairScore k t p x)*(∑ y∈U,pairScore k u p y))=0 := by
-  simp only [sum_mul,mul_sum]
-  rw [sum_comm]
-  apply sum_eq_zero
-  intro x _
-  rw [sum_comm]
-  apply sum_eq_zero
-  intro y _
-  exact physical_mixed_zero hk hu tu y.1 y.2 x.1 x.2
-
-theorem sum_capacity {k : ℕ} (hk : Fintype.card V=k) (K : Finset ℕ)
-    (ok : ∀ t∈K,2*t≤k) (T : ∀ t, Finset (Pair V t)) (c : ℕ → ℚ)
-    (U : Finset (Equiv.Perm V)) :
-    (∑ p∈U,∑ t∈K,c t*(∑ x∈T t,pairScore k t p x))^2 ≤
-      (Fintype.card (Equiv.Perm V):ℚ)*U.card*(∑ t∈K,(c t)^2/dimension k t*(T t).card) := by
-  classical
-  let g := fun t (p : Equiv.Perm V) => ∑ x∈T t,pairScore k t p x
-  have orth (t) (ht : t∈K) (u) (hu : u∈K) (ne : t≠u) :
-      (∑ p : Equiv.Perm V,g t p*g u p)=0 := by
-    rcases lt_or_gt_of_ne ne with e|e
-    · exact pair_orthogonal hk e (ok u hu) _ _
-    · simp only [mul_comm (g t _)] 
-      exact pair_orthogonal hk e (ok t ht) _ _
-  have equiv (t) (ht : t∈K) (u) (hu : u∈K) (ne : t≠u) :
-      (∑ p : Equiv.Perm V,(c t*g t p)*(c u*g u p))=0 := by
-    have sco (p : Equiv.Perm V) : (c t*g t p)*(c u*g u p) = (c t*c u)*(g t p*g u p) := by ring
-    simp only [sco,←mul_sum,orth t ht u hu ne,mul_zero]
-  have e := Harmonic.combine_energy K (fun i p => c i*g i p) equiv
-  have each (t) (ht : t∈K) : (∑ p : Equiv.Perm V,(c t*g t p)^2) ≤
-      (Fintype.card (Equiv.Perm V):ℚ)*((c t)^2/dimension k t*(T t).card) := by
-    have one := instance_energy hk (ok t ht) (T t)
-    have pos := dimension_pos (ok t ht)
-    simp only [mul_pow,←mul_sum]
-    change dimension k t*(∑ p : Equiv.Perm V,(g t p)^2) ≤ _ at one
-    change (c t)^2*(∑ p : Equiv.Perm V,(g t p)^2) ≤ _
-    rw [show (Fintype.card (Equiv.Perm V):ℚ)*((c t)^2/dimension k t*(T t).card) =
-        ((c t)^2*((Fintype.card (Equiv.Perm V):ℚ)*(T t).card))/dimension k t by ring]
-    apply (le_div_iff₀ pos).mpr
-    nlinarith only [mul_le_mul_of_nonneg_left one (sq_nonneg (c t))]
-  have sub : (∑ p∈U,(∑ t∈K,c t*g t p)^2) ≤ ∑ p : Equiv.Perm V,(∑ t∈K,c t*g t p)^2 :=
-    sum_le_sum_of_subset_of_nonneg (subset_univ U) (fun _ _ _ => sq_nonneg _)
-  have bound := sum_le_sum each
-  rw [←mul_sum] at bound
-  have all := mul_le_mul_of_nonneg_left ((sub.trans_eq e).trans bound) (by positivity : 0 ≤ (U.card:ℚ))
-  have cs := Harmonic.cs U (fun p => ∑ t∈K,c t*g t p)
-  change (∑ p∈U,∑ t∈K,c t*g t p)^2 ≤ _
-  nlinarith only [cs,all]
-end MatchingRectangleFloor.LayerOrbit
-namespace MatchingRectangleFloor.PermFiber
+namespace MatchingRectangleFloor.Star
 open Finset LayerOrbit Values
 variable {V : Type} [Fintype V] [DecidableEq V]
-
-theorem stack_socket (j w : V) {k : ℕ} (hk : Fintype.card (Rest j)=k) (K : Finset ℕ)
-    (ok : ∀ t∈K,2*t≤k) (c : ℕ → ℚ) (U : Finset (Equiv.Perm V)) (T : ℕ → Finset (Finset V × Finset V))
-    (hu : ∀ p∈U,p j=w)
-    (hc : ∀ t,∀ z∈T t,j∉z.1 ∧ w∈z.2 ∧ z.1.card=t ∧ z.2.card=t+1) :
-    (∑ p∈U,∑ t∈K,c t*(∑ z∈T t,profile k t ((moveSet p z.1)∩z.2).card))^2 ≤
-      (Fintype.card (Equiv.Perm (Rest j)):ℚ)*U.card*(∑ t∈K,(c t)^2/dimension k t*(T t).card) := by
-  classical
-  obtain ⟨S,rfl⟩ := parameterize (fun p : Fiber j w => p.val) U (by
-    intro p hp
-    exact ⟨⟨p,hu p hp⟩,rfl⟩)
-  have ex (t : ℕ) := parameterize (placed j w (t:=t)) (T t) (by
-    intro z hz
-    obtain ⟨h₁,h₂,h₃,h₄⟩ := hc t z hz
-    exact placed_exists j w z.1 z.2 h₁ h₂ h₃ h₄)
-  choose B eq using ex
-  have e := sum_capacity hk K ok B c (S.image (chart j w))
-  rw [sum_image (fun _ _ _ _ h => (chart j w).injective h),
-      card_image_of_injective _ (chart j w).injective] at e
-  rw [sum_image (fun _ _ _ _ h => Subtype.ext h),card_image_of_injective _ Subtype.val_injective]
-  have paid (t : ℕ) : (T t).card=(B t).card := by rw [←eq,card_image_of_injective _ (placed_inj j w t)]
-  have scores (p : Fiber j w) (t : ℕ) :
-      (∑ z∈T t,profile k t ((moveSet p.val z.1)∩z.2).card) =
-      ∑ x∈B t,pairScore k t (chart j w p) x := by
-    rw [←eq,sum_image (fun _ _ _ _ h => placed_inj j w t h)]
-    apply sum_congr rfl
-    exact fun x _ => congrArg (profile k t) (score j w p x.1.val x.2.val)
-  simpa only [scores,paid] using e
-end MatchingRectangleFloor.PermFiber
-namespace MatchingRectangleFloor.Partition
-open Finset Harmonic
-variable {V L : Type} [Fintype V] [DecidableEq V] [Fintype L] [DecidableEq L]
-local notation "R" => Equiv.Perm V
-local notation "C" => Finset V × Finset V
-
-theorem grade_sum {J I : Type} [DecidableEq I] (S : Finset J) (K : Finset I) (g : J → I) (f : I → J → ℚ)
-    (h : ∀ x∈S,g x∈K) :
-    (∑ i∈K,∑ x∈S.filter (fun x => g x=i),f i x)=∑ x∈S,f (g x) x := by
-  classical
-  simp only [sum_filter]
-  rw [sum_comm]
-  apply sum_congr rfl
-  intro x hx
-  simp [h x hx]
-
-theorem weighted_sockets (B : Finset C) (ell : R → C → L) (ans : L → V)
-    (rect : IsRectangle B ell) (weight : R → C → ℚ) (cost : C → ℚ) (H : ℕ) (N : ℚ)
-    (cn : ∀ z,0≤cost z) (nn : 0≤N)
-    (legal : ∀ c∈B,c.2.card≤H)
-    (ok : ∀ p,∀ c∈B,ans (ell p c)∉c.1 ∧ p (ans (ell p c))∈c.2)
-    (socket : ∀ j w : V,∀ (U : Finset R) (T : Finset C),T⊆B →
-      (∀ p∈U,p j=w) → (∀ z∈T,j∉z.1 ∧ w∈z.2) →
-      (∑ p∈U,∑ z∈T,weight p z)^2 ≤ N*U.card*(∑ z∈T,cost z)) :
-    (∑ p : R,∑ z∈B,weight p z)^2 ≤ (Fintype.card L : ℚ)*H*N*
-      ((Fintype.card R : ℚ)*(∑ z∈B,cost z)) := by
-  classical
-  let U := rows B ell
-  let T := cols B ell
-  let color := fun l (p : R) => p (ans l)
-  let E := fun l => (U l).image (color l)
-  let S := fun l (w : V) => (U l).filter (fun p => color l p=w)
-  let f := fun l w => ∑ p∈S l w,∑ c∈T l,weight p c
-  let v := fun l => ∑ z∈T l,cost z
-  have fits {l} {p : R} {z : C} (hp : p∈U l) (hc : z∈T l) : ans l∉z.1 ∧ color l p∈z.2 := by
-    simpa only [active rect hp hc,color] using ok p z (mem_filter.mp hc).1
-  have bound (l : L) : (E l).card≤H := by
-    by_cases h : (U l).Nonempty
-    · obtain ⟨p,hp⟩ := h
-      obtain ⟨c,hc,he⟩ := (mem_filter.mp hp).2
-      have tc : c∈T l := mem_filter.mpr ⟨hc,p,he⟩
-      have inc : E l⊆c.2 := by
-        intro w hw
-        obtain ⟨q,hq,rfl⟩ := mem_image.mp hw
-        exact (fits hq tc).2
-      exact (card_le_card inc).trans (legal c hc)
-    · have hu := not_nonempty_iff_eq_empty.mp h
-      simp [E,hu]
-  have single (l : L) (w : V) (h : w∈E l) : 1*(f l w)^2 ≤ N*((S l w).card : ℚ)*v l := by
-    obtain ⟨p,hp,rfl⟩ := mem_image.mp h
-    rw [one_mul]
-    apply socket (ans l) (color l p) (S l (color l p)) (T l) (filter_subset _ _)
-    · intro q hq;exact (mem_filter.mp hq).2
-    · intro z hz;exact fits hp hz
-  have cap := areas 1 N (H:ℚ) (by norm_num) nn (by positivity) E f (fun l w => ((S l w).card:ℚ)) v
-    (fun l => sum_nonneg (fun z _ => cn z)) (fun _ _ => by positivity) single (fun l => by exact_mod_cast bound l)
-  have mass (l : L) : (∑ w∈E l,f l w) = ∑ p∈U l,∑ c∈T l,weight p c :=
-    split (U l) (color l) (fun p => ∑ c∈T l,weight p c)
-  have cnt (l : L) : (∑ w∈E l,((S l w).card : ℚ))=(U l).card := by
-    simpa [S,E,nsmul_eq_mul] using split (U l) (color l) (fun _ => (1:ℚ))
-  have totals : (∑ l,((U l).card:ℚ)*v l)=(Fintype.card R:ℚ)*(∑ z∈B,cost z) := by
-    simpa [U,T,v,nsmul_eq_mul] using total rect (fun _ z => cost z)
-  simpa only [one_mul,mass,cnt,totals,show (∑ l,∑ p∈U l,∑ c∈T l,weight p c)=_ from total rect weight] using cap
-end MatchingRectangleFloor.Partition
-namespace MatchingRectangleFloor.PairProfiles
-open Finset LayerOrbit Values PermFiber SubsetHistogram
-abbrev Plane (V : Type) := Finset V × Finset V
-def slabs {V : Type} [Fintype V] [DecidableEq V] (K : Finset ℕ) : Finset (Plane V) :=
-  univ.filter (fun z => z.1.card∈K ∧ z.2.card=z.1.card+1)
-theorem slab_mem {V : Type} [Fintype V] [DecidableEq V] {z : Plane V} {K : Finset ℕ} :
-    z∈slabs K ↔ z.1.card∈K ∧ z.2.card=z.1.card+1 := by simp [slabs]
-theorem slab_filter {V : Type} [Fintype V] [DecidableEq V] {t : ℕ} {K : Finset ℕ} (ht : t∈K) :
-    (slabs (V:=V) K).filter (fun z => z.1.card=t)=layer t ×ˢ layer (t+1) := by
+abbrev Outside (S : Finset V) := {x : V // x∉S}
+def lift (S : Finset V) (X : Finset (Outside S)) := X.map ⟨Subtype.val,Subtype.val_injective⟩
+def grow (S : Finset V) (X : Finset (Outside S)) := S ∪ lift S X
+theorem lift_mem (S : Finset V) (X : Finset (Outside S)) (x : Outside S) : x.val∈lift S X ↔ x∈X := by simp [lift]
+theorem disj (S : Finset V) (X : Finset (Outside S)) : Disjoint S (lift S X) := by
+  apply Finset.disjoint_left.mpr
+  intro x hx mem
+  obtain ⟨z,_,rfl⟩ := mem_map.mp mem
+  exact z.property hx
+theorem grow_card (S : Finset V) (X : Finset (Outside S)) : (grow S X).card=S.card+X.card := by
+  simp [grow,card_union_of_disjoint (disj S X),lift]
+theorem grow_olap (S : Finset V) (X Y : Finset (Outside S)) :
+    (grow S X∩grow S Y).card = S.card+(X∩Y).card := by
+  have eq : grow S X∩grow S Y=grow S (X∩Y) := by
+    ext x
+    by_cases h : x∈S
+    · simp [grow,h]
+    · let z : Outside S := ⟨x,h⟩
+      change z.val∈_ ↔ z.val∈_
+      simp only [grow,mem_inter,mem_union]
+      simp only [z.property,false_or,lift_mem,mem_inter]
+  rw [eq,grow_card]
+theorem grow_inj (S : Finset V) : Function.Injective (grow S) := by
+  intro X Y eq
   ext z
-  simp only [mem_filter,slab_mem,mem_product,mem_layer]
-  constructor
-  · rintro ⟨⟨_,h⟩,e⟩;exact ⟨e,e ▸ h⟩
-  · rintro ⟨e,h⟩;exact ⟨⟨e.symm ▸ ht, e.symm ▸ h⟩,e⟩
-
-theorem weighted_row {V : Type} [Fintype V] [DecidableEq V] {k t : ℕ} (hk : Fintype.card V=k+1)
-    (ht : 2*t≤k) (p : Equiv.Perm V) :
-    (∑ z∈layer t ×ˢ layer (t+1),profile k t ((moveSet p z.1)∩z.2).card)=
-      ((k+1).choose (t+1):ℚ)*alpha k t := by
-  have mass (Q : Finset V) (hq : Q∈layer (t+1)) :
-      (∑ D∈layer t,profile k t ((moveSet p D)∩Q).card)=alpha k t := by
-    let f := fun S : Level V t => profile k t (S.val∩Q).card
-    calc
-      _ = ∑ A : Level V t, f (onLevel t p A) := (level_sum t (fun A => profile k t ((moveSet p A)∩Q).card)).symm
-      _ = ∑ A : Level V t,f A := Equiv.sum_comp (onLevel t p) f
-      _ = _ := (level_sum t (fun A => profile k t (A∩Q).card)).trans (board_row k t hk ht Q (mem_layer.mp hq))
-  rw [sum_product,sum_comm]
-  calc
-    _ = ∑ _Q∈layer (V:=V) (t+1),alpha k t := sum_congr rfl mass
-    _ = _ := by simp [layer,hk,nsmul_eq_mul]
-
-theorem Game.mixed_inequality {k H : ℕ} {L : Type} [Fintype L] [DecidableEq L]
-    (G : Game (k+1) L) (K : Finset ℕ) (ok : ∀ t∈K,2*t≤k ∧ t+1≤H) (c : ℕ → ℚ) :
-    ((k+1:ℕ):ℚ)*(∑ t∈K,c t*((k+1).choose (t+1):ℚ)*alpha k t)^2 ≤
-      (Fintype.card L :ℚ)*H*(∑ t∈K,(c t)^2/dimension k t*((k+1).choose t:ℚ)*((k+1).choose (t+1):ℚ)) := by
+  have a (T : Finset (Outside S)) : z.val∈grow S T ↔ z∈T := by simp [grow,z.property,lift_mem]
+  rw [←a X,eq,a Y]
+theorem grow_surj (S Y : Finset V) (h : S⊆Y) : ∃ X,grow S X=Y := by
+  let X := univ.filter (fun z : Outside S => z.val∈Y)
+  refine ⟨X,?_⟩
+  ext x
+  by_cases hx : x∈S
+  · simp [grow,hx,h hx]
+  · let z : Outside S := ⟨x,hx⟩
+    change z.val∈grow S X ↔ z.val∈Y
+    simp [grow,z.property,lift_mem,X]
+theorem remaining_card (S : Finset V) : Fintype.card (Outside S)=Fintype.card V-S.card := by
   classical
-  let B := slabs (V:=V (k+1)) K
-  let place := fun z : Col (k+1) => ((univ \ z.1),z.2)
-  let ell := fun p z => G.leaf p (place z)
-  let g := fun t (p : Equiv.Perm (V (k+1))) (z : Col (k+1)) => profile k t ((moveSet p z.1)∩z.2).card
-  let cost := fun t => (c t)^2/dimension k t
-  let N := (Fintype.card (Equiv.Perm (V (k+1))):ℚ)
-  let m := ((k+1:ℕ):ℚ)
-  have hk : Fintype.card (V (k+1))=k+1 := Fintype.card_fin _
-  have np : 0 < N := by dsimp [N];exact_mod_cast (Fintype.card_pos : 0 < Fintype.card (Equiv.Perm (V (k+1))))
-  have mp : 0 < m := by dsimp [m];positivity
-  have placed (z) (hz : z∈B) : Legal (place z) := by
-    obtain ⟨tk,q⟩ := slab_mem.mp hz
-    have h := (ok _ tk).1
-    simp only [Legal,place,comp_size,hk,q];omega
-  have rect : Partition.IsRectangle B ell := fun p r z hz d hd he => G.rect p r _ _ (placed z hz) (placed d hd) he
-  have valid (p) (z) (hz : z∈B) : G.ans (ell p z)∉z.1 ∧ p (G.ans (ell p z))∈z.2 := by
-    have h := G.correct p (place z) (placed z hz)
-    exact ⟨(mem_sdiff.mp h.1).2,h.2⟩
-  have cn (z : Col (k+1)) : 0 ≤ cost z.1.card := by
-    apply div_nonneg (sq_nonneg _)
-    exact mul_nonneg (by positivity) (alpha_pos _ _).le
-  have cap := Partition.weighted_sockets B ell G.ans rect (fun p z => c z.1.card*g z.1.card p z)
-    (fun z => cost z.1.card) H (N/m) cn (div_nonneg np.le mp.le)
-    (fun z hz => by have h := slab_mem.mp hz;rw [h.2];exact (ok _ h.1).2) valid (fun j w U T TB hu hc => by
-      let T' := fun t => T.filter (fun z => z.1.card=t)
-      have hkr : Fintype.card (Rest j)=k := by have e := rest_card j;omega
-      have eq : (Fintype.card (Equiv.Perm (Rest j)):ℚ)=N/m := by
-        apply (eq_div_iff mp.ne').mpr
-        have e := PermFiber.card j
-        rw [hk] at e
-        rw [mul_comm]
-        dsimp only [N,m];exact_mod_cast e.symm
-      have z := stack_socket j w hkr K (fun t ht => (ok t ht).1) c U T' hu (fun t z hz => by
-        obtain ⟨hm,he⟩ := mem_filter.mp hz
-        have h := hc z hm
-        exact ⟨h.1,h.2,he,he ▸ (slab_mem.mp (TB hm)).2⟩)
-      have sums (p : Equiv.Perm (V (k+1))) :
-          (∑ t∈K,c t*(∑ z∈T' t,g t p z))=(∑ z∈T,c z.1.card*g z.1.card p z) := by
-        simp only [mul_sum]
-        exact Partition.grade_sum T K (fun z => z.1.card) (fun t z => c t*g t p z)
-          (fun z hz => (slab_mem.mp (TB hz)).1)
-      have costs : (∑ t∈K,cost t*(T' t).card)=(∑ z∈T,cost z.1.card) := by
-        have e := Partition.grade_sum T K (fun z => z.1.card) (fun t _ => cost t) (fun z hz => (slab_mem.mp (TB hz)).1)
-        simpa [T',nsmul_eq_mul,mul_comm] using e
-      change (∑ p∈U,∑ t∈K,c t*(∑ z∈T' t,g t p z))^2 ≤ _*_*(∑ t∈K,cost t*(T' t).card) at z
-      simpa only [sums,costs,eq] using z)
-  have exp (p : Equiv.Perm (V (k+1))) :
-      (∑ z∈B,c z.1.card*g z.1.card p z)=∑ t∈K,c t*((k+1).choose (t+1):ℚ)*alpha k t := by
-    rw [←Partition.grade_sum B K (fun z => z.1.card) (fun t z => c t*g t p z) (fun z hz => (slab_mem.mp hz).1)]
-    apply sum_congr rfl
-    intro t ht
-    simp only [B,slab_filter ht,←mul_sum,g,weighted_row hk (ok t ht).1,mul_assoc]
-  have costall : (∑ z∈B,cost z.1.card)=
-      ∑ t∈K,(c t)^2/dimension k t*((k+1).choose t:ℚ)*((k+1).choose (t+1):ℚ) := by
-    rw [←Partition.grade_sum B K (fun z => z.1.card) (fun t _ => cost t) (fun z hz => (slab_mem.mp hz).1)]
-    apply sum_congr rfl
-    intro t ht
-    simp [B,slab_filter ht,layer,hk,V,cost,nsmul_eq_mul] <;> ring
-  simp only [exp,costall,sum_const,card_univ,nsmul_eq_mul] at cap
-  let x := ∑ t∈K,c t*((k+1).choose (t+1):ℚ)*alpha k t
-  let y := ∑ t∈K,(c t)^2/dimension k t*((k+1).choose t:ℚ)*((k+1).choose (t+1):ℚ)
-  change (N*x)^2 ≤ (Fintype.card L:ℚ)*H*(N/m)*(N*y) at cap
-  have one := mul_le_mul_of_nonneg_right cap mp.le
-  have rg : (Fintype.card L:ℚ)*H*(N/m)*(N*y)*m = N^2*((Fintype.card L:ℚ)*H*y) := by field_simp [mp.ne'] <;> ring
-  rw [rg] at one
-  apply le_of_mul_le_mul_left (a:=N^2) _ (sq_pos_of_pos np)
-  change N^2*(m*x^2) ≤ N^2*((Fintype.card L:ℚ)*H*y)
-  nlinarith only [one]
-end MatchingRectangleFloor.PairProfiles
-namespace MatchingRectangleFloor.PairProfiles
-open Finset HarmonicLayers LayerOrbit Values
-theorem Game.level_sum_bound {k : ℕ} {L : Type} [Fintype L] [DecidableEq L] (G : Game (k+1) L) :
-    (∑ t∈range (k/2+1),(k.choose t:ℚ)*(alpha k t)^3) ≤ Fintype.card L := by
-  let K := range (k/2+1)
-  let m := ((k+1:ℕ):ℚ)
-  let H := ((k/2+1:ℕ):ℚ)
-  let A := fun t => ((k+1).choose t:ℚ)
-  let B := fun t => ((k+1).choose (t+1):ℚ)
-  let d := dimension k
-  let a := alpha k
-  let c := fun t => d t*a t/A t
-  let x := fun t => c t*B t*a t
-  have member {t : ℕ} (h : t∈K) : t≤k/2 := Nat.le_of_lt_succ (mem_range.mp h)
-  have ok (t) (ht : t∈K) : 2*t≤k ∧ t+1≤k/2+1 := by have z:=member ht;omega
-  have dp (t) (ht : t∈K) : 0 < d t := dimension_pos (ok t ht).1
-  have Ap (t) (ht : t∈K) : 0 < A t := by
-    have z:=member ht
-    dsimp [A];exact_mod_cast Nat.choose_pos (by omega : t≤k+1)
-  have ge (t) (ht : t∈K) : A t≤B t := by
-    have z:=member ht
-    have eq := choose_step (k+1) t (by omega)
-    have lt : t+1≤k+1-t := by omega
-    apply Nat.cast_le.mpr
-    apply Nat.le_of_mul_le_mul_right _ (by omega : 0<t+1)
-    rw [eq];exact Nat.mul_le_mul_left _ lt
-  have xp (t) (ht : t∈K) : 0 < x t :=
-    mul_pos (mul_pos (div_pos (mul_pos (dp t ht) (alpha_pos k t)) (Ap t ht)) ((Ap t ht).trans_le (ge t ht))) (alpha_pos k t)
-  have eq (t) (ht : t∈K) : (c t)^2/d t*A t*B t=x t := by
-    dsimp only [x,c]
-    field_simp [(dp t ht).ne',(Ap t ht).ne']
-    <;> ring
-  have mix := G.mixed_inequality K ok c
-  change m*(∑ t∈K,x t)^2 ≤ (Fintype.card L:ℚ)*H*(∑ t∈K,(c t)^2/d t*A t*B t) at mix
-  rw [sum_congr rfl eq] at mix
-  have pos : 0 < ∑ t∈K,x t := sum_pos' (fun t ht => (xp t ht).le) ⟨0,by simp [K],xp 0 (by simp [K])⟩
-  have weak : m*(∑ t∈K,x t)≤(Fintype.card L:ℚ)*H := by
-    apply le_of_mul_le_mul_right (a:=(∑ t∈K,x t)) _ pos
-    nlinarith only [mix]
-  have mH : H ≤ m := by dsimp [H,m];exact_mod_cast (by omega : k/2+1≤k+1)
-  have hpos : 0 < H := by dsimp [H];positivity
-  have all (t) (ht : t∈K) : (k.choose t:ℚ)*(alpha k t)^3≤x t := by
-    have gt := ge t ht
-    have posA := Ap t ht
-    have eqmul : A t*x t=(d t*(a t)^2)*B t := by
-      dsimp only [x,c];field_simp [posA.ne'] <;> ring
-    apply le_of_mul_le_mul_left (a:=A t) _ posA
-    rw [eqmul]
-    change A t*((k.choose t:ℚ)*(a t)^3) ≤ (((k.choose t:ℚ)*a t)*(a t)^2)*B t
-    nlinarith only [mul_le_mul_of_nonneg_left gt (show 0≤(k.choose t:ℚ)*(a t)^3 by
-      have z : 0 < a t := alpha_pos _ _;positivity)]
-  have x1 := mul_le_mul_of_nonneg_left (sum_le_sum all) hpos.le
-  have x2 := mul_le_mul_of_nonneg_right mH pos.le
-  apply le_of_mul_le_mul_left (a:=H) _ hpos
-  nlinarith only [x1,x2,weak]
-end MatchingRectangleFloor.PairProfiles
-
-namespace MatchingRectangleFloor.SignMoments
-open Finset
-def mass (k : ℕ) (f : ℕ → ℝ) := ∑ t∈range (k+1),(k.choose t:ℝ)*f t
-def sign (k t : ℕ) : ℝ := (k:ℝ)-2*(t:ℝ)
-def part (k t : ℕ) : ℝ := ((k-2*t:ℕ):ℝ)
-
-theorem mass_one (k : ℕ) : mass k (fun _ => 1)=2^k := by
-  simp only [mass,mul_one]
-  exact_mod_cast Nat.sum_range_choose k
-
-theorem shift_sum {A : Type} [AddCommMonoid A] (f : ℕ → A) (k : ℕ) :
-    (∑ i∈range k,f (i+1))+f 0=∑ i∈range (k+1),f i := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [sum_range_succ (fun i => f (i+1)),add_right_comm,ih,←sum_range_succ f (k+1)]
-
-theorem mass_succ (k : ℕ) (f : ℕ → ℝ) :
-    mass (k+1) f = mass k (fun i => f i+f (i+1)) := by
-  unfold mass
-  rw [←shift_sum (fun i => ((k+1).choose i:ℝ)*f i) (k+1)]
-  simp only [Nat.choose_succ_succ,Nat.cast_add,add_mul,sum_add_distrib,mul_add,
-    Nat.choose_zero_right,Nat.cast_one,one_mul]
-  have switch := shift_sum (fun i => (k.choose i:ℝ)*f i) (k+1)
-  rw [sum_range_succ (fun i => (k.choose i:ℝ)*f i) (k+1)] at switch
-  simp only [Nat.choose_zero_right,Nat.cast_one,one_mul,Nat.choose_eq_zero_of_lt (Nat.lt_succ_self k),Nat.cast_zero,zero_mul,add_zero] at switch
-  linarith only [switch]
-
-theorem variance (k : ℕ) : mass k (fun t => (sign k t)^2) = 2^k*k := by
-  induction k with
-  | zero => norm_num [mass,sign]
-  | succ k ih =>
-    rw [mass_succ]
-    have alg (t) : sign (k+1) t^2+sign (k+1) (t+1)^2=2*(sign k t)^2+2 := by
-      simp only [sign,Nat.cast_add,Nat.cast_one];ring
-    simp only [alg]
-    have sum : mass k (fun t => 2*(sign k t)^2+2) = 2*mass k (fun t => (sign k t)^2)+2*mass k (fun _ => 1) := by
-      simp only [mass,mul_add,sum_add_distrib,mul_sum,mul_one]
-      congr 1 <;> apply sum_congr rfl <;> intros <;> ring
-    rw [sum,ih,mass_one,pow_succ,Nat.cast_succ];ring
-
-theorem mass_flip (k : ℕ) (f : ℕ → ℝ) :
-    mass k (fun t => f (k-t))=mass k f := by
-  unfold mass
-  apply sum_bij' (fun t _ => k-t) (fun t _ => k-t)
-  · intro t ht;apply mem_range.mpr;omega
-  · intro t ht;apply mem_range.mpr;omega
-  · intro t ht;have := mem_range.mp ht;omega
-  · intro t ht;have := mem_range.mp ht;omega
-  · intro t ht;rw [Nat.choose_symm (by have := mem_range.mp ht;omega : t≤k)]
-
-theorem third_split (k : ℕ) : mass k (fun t => |sign k t|^3)=
-    2*(∑ t∈range (k/2+1),(k.choose t:ℝ)*(part k t)^3) := by
-  have formula (t : ℕ) (ht : t≤k) : |sign k t|^3=(part k t)^3+(part k (k-t))^3 := by
-    by_cases e : 2*t≤k
-    · have c : 0 ≤ sign k t := by apply sub_nonneg.mpr;exact_mod_cast e
-      simp only [abs_of_nonneg c,part,Nat.sub_eq_zero_of_le (show k≤2*(k-t) by omega),Nat.cast_zero,zero_pow (by decide : 3≠0),add_zero]
-      rw [Nat.cast_sub e];push_cast;rfl
-    · have c : sign k t ≤ 0 := by apply sub_nonpos.mpr;exact_mod_cast (by omega : k≤2*t)
-      rw [abs_of_nonpos c]
-      simp only [part,Nat.sub_eq_zero_of_le (show k≤2*t by omega),Nat.cast_zero,zero_pow (by decide : 3≠0),zero_add]
-      rw [Nat.cast_sub (by omega : 2*(k-t)≤k)]
-      push_cast [Nat.cast_sub ht]
-      dsimp [sign];ring
-  have add : mass k (fun t => |sign k t|^3) = mass k (fun t => (part k t)^3) +
-      mass k (fun t => (part k (k-t))^3) := by
-    unfold mass
-    rw [←sum_add_distrib]
-    apply sum_congr rfl
-    intro t ht
-    dsimp only
-    rw [formula t (by have := mem_range.mp ht;omega),mul_add]
-  rw [add,mass_flip k (fun t => (part k t)^3)]
-  have tail : mass k (fun t => (part k t)^3)=∑ t∈range (k/2+1),(k.choose t:ℝ)*(part k t)^3 := by
-    symm
-    apply sum_subset (range_mono (by omega))
-    intro t ht h
-    have z := mem_range.mp ht
-    have z' : k/2+1≤t := by simpa using h
-    simp [part, Nat.sub_eq_zero_of_le (by omega : k≤2*t)]
-  rw [tail]
-  ring
-
-theorem jensen (k : ℕ) :
-    ((2:ℝ)^k)^2*(k:ℝ)^3 ≤ (mass k (fun t => |sign k t|^3))^2 := by
-  let r := Real.sqrt (k:ℝ)
-  have rp : 0≤r := Real.sqrt_nonneg _
-  have rr : r^2=(k:ℝ) := Real.sq_sqrt (by positivity)
-  have each (t : ℕ) : 3*r*(sign k t)^2-r^3≤2*|sign k t|^3 := by
-    have p := mul_nonneg (sq_nonneg (|sign k t|-r)) (show 0≤2*|sign k t|+r by positivity)
-    have a := sq_abs (sign k t)
-    nlinarith only [p,congrArg (fun z : ℝ => r*z) a]
-  have bound := sum_le_sum (s:=range (k+1)) (fun t _ => mul_le_mul_of_nonneg_left (each t) (by positivity : (0:ℝ)≤k.choose t))
-  have x (t) : (k.choose t:ℝ)*(3*r*(sign k t)^2-r^3)=3*r*((k.choose t:ℝ)*(sign k t)^2)-r^3*((k.choose t:ℝ)*1) := by ring
-  have y (t) : (k.choose t:ℝ)*(2*|sign k t|^3)=2*((k.choose t:ℝ)*|sign k t|^3) := by ring
-  simp only [x,y,sum_sub_distrib,←mul_sum] at bound
-  change 3*r*mass k (fun t => (sign k t)^2)-r^3*mass k (fun _ => 1)≤2*mass k (fun t => |sign k t|^3) at bound
-  rw [mass_one,variance] at bound
-  have le : 2^k*r^3 ≤ mass k (fun t => |sign k t|^3) := by
-    nlinarith only [bound,congrArg (fun z : ℝ => 2^k*r*z) rr]
-  have sq := pow_le_pow_left₀ (show 0≤(2:ℝ)^k*r^3 by positivity) le 2
-  rw [←rr]
-  nlinarith only [sq]
-end MatchingRectangleFloor.SignMoments
-
-namespace MatchingRectangleFloor.PairProfiles
-open Finset Values SignMoments
-theorem Game.stacked_depth {k : ℕ} {L : Type} [Fintype L] [DecidableEq L]
-    (G : Game (k+1) L) : 4^k ≤ 32*(k+1)^3*Fintype.card L^2 := by
-  by_cases zk : k=0
-  · subst k
-    have : Nonempty L := ⟨G.leaf 1 (∅,∅)⟩
-    have hp := Fintype.card_pos (α:=L)
-    simp only [pow_zero,zero_add,one_pow,mul_one]
-    nlinarith only [hp,Nat.mul_le_mul hp hp]
-  let m := ((k+1:ℕ):ℚ)
-  have mp : 0 < m := by dsimp [m];positivity
-  have low (t : ℕ) : ((k-2*t:ℕ):ℚ) ≤ m*alpha k t := by
-    let q := ((k-t+1:ℕ):ℚ)
-    have qp : 0 < q := by dsimp [q];positivity
-    have qm : q ≤ m := by dsimp [q,m];exact_mod_cast (by omega : k-t+1≤k+1)
-    have e : alpha k t*q=((k-2*t+1:ℕ):ℚ) := div_mul_cancel₀ _ qp.ne'
-    nlinarith only [e,mul_le_mul_of_nonneg_left qm (alpha_pos k t).le,
-      show ((k-2*t:ℕ):ℚ) ≤ ((k-2*t+1:ℕ):ℚ) by exact_mod_cast Nat.le_succ (k-2*t)]
-  have pa : (∑ t∈range (k/2+1),(k.choose t:ℚ)*((k-2*t:ℕ):ℚ)^3) ≤ m^3*(Fintype.card L:ℚ) := by
-    have each (t : ℕ) : (k.choose t:ℚ)*((k-2*t:ℕ):ℚ)^3 ≤ m^3*((k.choose t:ℚ)*(alpha k t)^3) := by
-      have z := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) (low t) 3) (by positivity : 0 ≤ (k.choose t:ℚ))
-      nlinarith only [z]
-    have all := sum_le_sum (s:=range (k/2+1)) (fun t _ => each t)
-    rw [←mul_sum] at all
-    exact all.trans (mul_le_mul_of_nonneg_left G.level_sum_bound (by positivity))
-  have pr : (∑ t∈range (k/2+1),(k.choose t:ℝ)*(part k t)^3) ≤ ((k+1:ℕ):ℝ)^3*(Fintype.card L:ℝ) := by
-    dsimp only [m] at pa
-    dsimp only [part]
-    exact_mod_cast pa
-  have je := jensen k
-  rw [third_split] at je
-  have sn : 0≤∑ t∈range (k/2+1),(k.choose t:ℝ)*(part k t)^3 := by
-    apply sum_nonneg
-    intro t _
-    dsimp [part];positivity
-  have comp := pow_le_pow_left₀ sn pr 2
-  have scale : ((2:ℝ)^k)^2*(k:ℝ)^3 ≤ 4*((k+1:ℕ):ℝ)^6*(Fintype.card L:ℝ)^2 := by nlinarith only [je,comp]
-  have small : ((k+1:ℕ):ℝ)^3≤8*(k:ℝ)^3 := by
-    have h : ((k+1:ℕ):ℝ)≤2*(k:ℝ) := by exact_mod_cast (by omega : k+1≤2*k)
-    nlinarith only [pow_le_pow_left₀ (by positivity) h 3]
-  have impact := mul_le_mul_of_nonneg_right small (show 0 ≤ 4*((k+1:ℕ):ℝ)^3*(Fintype.card L:ℝ)^2 by positivity)
-  have kp : 0 < (k:ℝ)^3 := by
-    have h : (0:ℝ)<k := by exact_mod_cast Nat.pos_of_ne_zero zk
-    exact pow_pos h 3
-  have fin : ((2:ℝ)^k)^2 ≤ 32*((k+1:ℕ):ℝ)^3*(Fintype.card L:ℝ)^2 := by
-    apply le_of_mul_le_mul_right (a:=(k:ℝ)^3) _ kp
-    nlinarith only [scale,impact]
-  have power : ((2:ℝ)^k)^2=4^k := by rw [←pow_mul,Nat.mul_comm k 2,pow_mul];norm_num
-  rw [power] at fin
-  exact_mod_cast fin
-
-theorem Game.three_halves_depth {k d h : ℕ} (G : Game (k+1) (Fin (2^d))) (hh : k+1 ≤ 2^h) :
-    2*k ≤ 2*d+3*h+5 := by
-  have cnt := G.stacked_depth
-  rw [Fintype.card_fin] at cnt
-  have cap : 2^(2*k) ≤ 2^(2*d+3*h+5) := calc
-    2^(2*k) = 4^k := by rw [pow_mul];norm_num
-    _ ≤ 32*(k+1)^3*(2^d)^2 := cnt
-    _ ≤ 32*(2^h)^3*(2^d)^2 := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hh 3))
-    _ = _ := by rw [show (32:ℕ)=2^5 by decide,←pow_mul,←pow_mul,←pow_add,←pow_add];congr 1;omega
-  by_contra! e
-  have s : (2*d+3*h+5)+1≤2*k := by omega
-  have z := (Nat.pow_le_pow_right (by decide : 0<2) s).trans cap
-  rw [pow_succ] at z
-  have p : 0<2^(2*d+3*h+5) := by positivity
-  omega
-end MatchingRectangleFloor.PairProfiles
+  simp [Outside,Fintype.card_subtype_compl]
+def gamma (k t s : ℕ) := alpha k t / alpha (k-s) (t-s)
+theorem compress {k t s i : ℕ} (kt : 2*t≤k) (st : s≤t) (it : i≤t-s) :
+    profile k t (s+i)= gamma k t s*profile (k-s) (t-s) i := by
+  have n₁ : t-(s+i)=t-s-i := by omega
+  have n₂ : k-2*t+(s+i)=(k-s)-2*(t-s)+i := by omega
+  have n₃ : (k-s)-(t-s)=k-t := by omega
+  simp only [profile,HarmonicLayers.weight,n₁,n₂,n₃,gamma]
+  field_simp [(alpha_pos (k-s) (t-s)).ne']
+theorem price {k t s : ℕ} (kt : 2*t≤k) (st : s≤t) :
+    ((s+1:ℕ):ℚ)*gamma k t s ≤ ((k-2*t+1:ℕ):ℚ) := by
+  let r := ((k-2*t+1:ℕ):ℚ)
+  let den := ((k-t+1:ℕ):ℚ)
+  have gp : 0<den := by dsimp [den];positivity
+  have rp : 1≤r := by dsimp [r];exact_mod_cast (by omega : 1≤k-2*t+1)
+  have e : alpha (k-s) (t-s)= (r+s)/den := by
+    dsimp [alpha,r,den]
+    rw [show k-s-2*(t-s)+1=(k-2*t+1)+s by omega,show k-s-(t-s)=k-t by omega,Nat.cast_add]
+  have formula : gamma k t s=r/(r+s) := by
+    dsimp only [gamma]
+    rw [e]
+    change (r/den)/((r+s)/den)=_
+    field_simp [gp.ne',show r+(s:ℚ) ≠ 0 by positivity]
+  rw [formula]
+  change ((s+1:ℕ):ℚ)*(r/(r+s))≤r
+  rw [←mul_div_assoc]
+  apply (div_le_iff₀ (by linarith [show (0:ℚ)≤s by positivity] : 0<r+(s:ℚ))).mpr
+  push_cast
+  nlinarith only [mul_nonneg (sub_nonneg.mpr rp) (by positivity : (0:ℚ)≤r)]
+end MatchingRectangleFloor.Star
