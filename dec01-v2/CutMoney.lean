@@ -2227,94 +2227,74 @@ private def caseFound (m l : CutMask) : Bool :=
 end ParityTree
 namespace ParityTree
 
-private def bvUL (v : CutMask) := v.toNat
-private def bitList (m : CutMask) := (Finset.univ : Finset CutIndex).filter (fun i => memberBit m i=true)
+private theorem bvWeight_tab : ∀ (f : Fin 10) (j : Fin 9),
+    (bvWeight f (BitVec.ofNat 16 j.val)).toNat ≤ weight f j.val := by decide +kernel
+private theorem rates : ∀ f, (rate f).toNat = fee f ∧ fee f≤64 := by decide +kernel
+private theorem addBound (a b : CutMask) : (a+b).toNat ≤ a.toNat+b.toNat := by
+  change (a.toNat+b.toNat)%65536 ≤ _
+  exact Nat.mod_le _ _
 
-private theorem count_physical (m : CutMask) : (bvCount m).toNat = cutCount m := by
-  let lit (i : CutIndex) : ℕ := if memberBit m i then 1 else 0
-  have sum : cutCount m = ∑ i : CutIndex, lit i := by
-    simp [cutCount,lit,Finset.sum_boole]
-  let indicator (i : CutIndex) : CutMask := if m.getLsbD i.val then 1 else 0
-  have encode : BitVec.ofNat 16 (∑ i : CutIndex, lit i) = ∑ i : CutIndex, indicator i := by
-    simp [lit,indicator,memberBit,BitVec.getLsbD,apply_ite]
-  have popword : bvCount m = ∑ i : CutIndex, indicator i := by
-    simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, add_zero, indicator, bvCount]
-    bv_decide
-  have bound : cutCount m < 65536 := by
-    have b := Finset.card_le_card (Finset.filter_subset (s:=Finset.univ) (fun i : CutIndex => memberBit m i=true))
-    change cutCount m ≤ _ at b
-    simpa using (by have bound : cutCount m≤16 := by simpa [CutIndex] using b; omega : cutCount m < 65536)
-  have clean : bvCount m = BitVec.ofNat 16 (cutCount m) := by rw [sum,encode,popword]
-  rw [clean]
-  exact Nat.mod_eq_of_lt bound
+private theorem addTenBound (v : Fin 10 → CutMask) : (addTen v).toNat ≤ ∑ j, (v j).toNat := by
+  unfold addTen
+  have h1 := addBound (v 0) (v 1)
+  have h2 := addBound (v 0+v 1) (v 2)
+  have h3 := addBound (v 0+v 1+v 2) (v 3)
+  have h4 := addBound (v 0+v 1+v 2+v 3) (v 4)
+  have h5 := addBound (v 0+v 1+v 2+v 3+v 4) (v 5)
+  have h6 := addBound (v 0+v 1+v 2+v 3+v 4+v 5) (v 6)
+  have h7 := addBound (v 0+v 1+v 2+v 3+v 4+v 5+v 6) (v 7)
+  have h8 := addBound (v 0+v 1+v 2+v 3+v 4+v 5+v 6+v 7) (v 8)
+  have h9 := addBound (v 0+v 1+v 2+v 3+v 4+v 5+v 6+v 7+v 8) (v 9)
 
-private theorem member_image (s : Bool) (m : CutMask) (i : CutIndex) :
-    chart s i ∈ chartSet s m ↔ memberBit m i=true := by
-  change (chartEmb s) i ∈ (bitList m).map (chartEmb s) ↔ _
-  simp [bitList]
+  simp only [Fin.sum_univ_succ,Fin.sum_univ_zero,add_zero]
+  change _ ≤ (v 0).toNat+(v 1).toNat+(v 2).toNat+(v 3).toNat+(v 4).toNat+(v 5).toNat+(v 6).toNat+(v 7).toNat+(v 8).toNat+(v 9).toNat
+  omega
 
-private theorem asBits (s : Bool) (m : CutMask) (p : Word 5 → Prop) [DecidablePred p]
-    (sig : CutMask) (spec : ∀ i, memberBit sig i = decide (p (chart s i))) :
-      ((chartSet s m).filter p) = chartSet s (m &&& sig) := by
-  ext x
-  simp only [chartSet,Finset.mem_filter,Finset.mem_map,Finset.mem_univ,true_and]
-  have prod (i : CutIndex) : memberBit (m &&& sig) i =
-      (memberBit m i && memberBit sig i) := by simp [memberBit,BitVec.toNat_and,Nat.testBit_and]
-  constructor
-  · rintro ⟨⟨i,hi,rfl⟩,hp⟩
-    exact ⟨i,by rw [prod,spec]; simpa [hi,chartEmb] using hp, rfl⟩
-  · rintro ⟨i,hi,rfl⟩
-    rw [prod,spec,Bool.and_eq_true] at hi
-    exact ⟨⟨i,hi.1,rfl⟩,of_decide_eq_true hi.2⟩
+private theorem violation_false (f : Fin 10) (v : Fin 10 → CutMask) (a l : CutMask)
+    (small : ∀ j, (v j).toNat≤8) (smallA : a.toNat≤256) (smallL : l.toNat≤27)
+    (budget : (∑ j, weight f (v j).toNat) ≤ fee f*l.toNat+a.toNat) :
+    violations v a l f=false := by
+  have w (j : Fin 10) : (bvWeight f (v j)).toNat ≤ weight f (v j).toNat := by
+    have hh := bvWeight_tab f ⟨(v j).toNat,by have := small j; omega⟩
+    simpa using hh
+  have hi := (addTenBound (fun j => bvWeight f (v j))).trans (Finset.sum_le_sum (fun j _ => w j))
+  have pr := Nat.mul_le_mul (rates f).2 smallL
+  have lim : fee f*l.toNat+a.toNat < 65536 := by omega
+  have lm : (rate f*l+a).toNat=fee f*l.toNat+a.toNat := by
+    change (((rate f).toNat*l.toNat)%65536+a.toNat)%65536 = _
+    rw [(rates f).1,Nat.mod_eq_of_lt (show fee f*l.toNat<65536 by omega),Nat.mod_eq_of_lt lim]
+  apply decide_eq_false
+  change ¬(rate f*l+a).toNat < (addTen (fun j => bvWeight f (v j))).toNat
+  rw [lm]
+  exact Nat.not_lt_of_ge (hi.trans budget)
 
-private def neighbor (i j : CutIndex) : CutIndex := ⟨(i.val ^^^ j.val)%16, Nat.mod_lt _ (by decide)⟩
-private def nearCode (i : CutIndex) (j : Fin 5) : CutIndex :=
-  neighbor i (![0,1,2,4,8] j)
-private theorem near_chart : ∀ s i j, flip (chart s i) j=chart (!s) (nearCode i j) := by decide +kernel
+private theorem rect_budget
+    (A B : Finset (Word 5)) (P : Prot (Word 5) (Word 5) (Fin 5))
+    (sol : ∀ x∈A,∀ y∈B,x (P.run x y)≠y (P.run x y))
+    (a l : CutMask) (v : Fin 10 → CutMask)
+    (sz : A.card*B.card=a.toNat) (len : P.leaves≤l.toNat)
+    (cnt : ∀ j, (edges A B (dirOf j)).card=(v j).toNat)
+    (small : ∀ j, (v j).toNat≤8) (smallA : a.toNat≤256) (smallL : l.toNat≤27) :
+    ∀ f, violations v a l f=false := by
+  obtain ⟨u,ul,ua,us⟩ := directedBags P A B sol
+  intro f
+  apply violation_false f v a l small smallA smallL
+  have su (g : Dir 5) : (u g).sum≤8 := by
+    obtain ⟨j,hj⟩ := dirEquiv.surjective g
+    change dirOf j = g at hj
+    rw [←hj,us,cnt]
+    exact small j
+  have h := Finset.sum_le_sum (s:=Finset.univ) (fun g _ => weightSum f (u g) (su g))
+  rw [Finset.sum_add_distrib,←Finset.mul_sum] at h
+  have eq : (∑ j, weight f (v j).toNat) = ∑ g, weight f (u g).sum := by
+    calc
+      _ = ∑ j, weight f (u (dirOf j)).sum := by simp only [us,cnt]
+      _ = _ := Equiv.sum_comp dirEquiv _
+  rw [eq, Nat.add_comm]
+  exact h.trans (Nat.add_le_add (by simpa [GA,sz] using ua)
+    (Nat.mul_le_mul_left _ (by simpa [bagLeaves] using ul.trans len)))
 
-private theorem rowSpec : ∀ j i, memberBit (fullDirs j) i =
-    decide ((chart true i) (dirOf j).1=(dirOf j).2) := by decide +kernel
-private theorem inFull : ∀ i : CutIndex, memberBit 65535 i=true := by decide +kernel
+private theorem orTen_false (v : Fin 10 → Bool) (h : ∀ j, v j=false) : orTen v=false := by
+  simp [orTen,h]
 
-private theorem row_counts (m : CutMask) (j : Fin 10) :
-  (edges (chartSet true m) (chartSet false 65535) (dirOf j)).card =
-    (bvCount (m &&& fullDirs j)).toNat := by
-  rw [count_physical, ←chart_card true]
-  apply congrArg Finset.card
-  apply asBits
-  intro i
-  rw [near_chart,member_image]
-  simpa only [Bool.not_true,inFull,and_true] using rowSpec j i
-
-private def flipEmb (j : Fin 5) : Word 5 ↪ Word 5 :=
-  ⟨fun x => flip x j,fun x y h => by simpa only [flip_twice] using congrArg (fun w => flip w j) h⟩
-private theorem flipEdges (A B : Finset (Word 5)) (g : Dir 5) :
-    (edges A B g).map (flipEmb g.1) =
-      B.filter (fun y => (flip y g.1) g.1=g.2 ∧ flip y g.1∈A) := by
-  ext y
-  simp only [Finset.mem_map,Finset.mem_filter,edges]
-  constructor
-  · rintro ⟨x,⟨a,xb,hy⟩,rfl⟩
-    change _ ∧ (flip (flip x g.1) g.1) g.1 = _ ∧ flip (flip x g.1) g.1∈A
-    simpa only [flip_twice] using And.intro hy (And.intro xb a)
-  · rintro ⟨hy,bit,ha⟩
-    exact ⟨flip y g.1,⟨ha,bit,by simpa only [flip_twice] using hy⟩,flip_twice _ _⟩
-
-private theorem colSpec : ∀ t j i, memberBit (data t true j) i =
-    decide ((chart true (nearCode i (dirOf j).1)) (dirOf j).1 = (dirOf j).2 ∧
-      memberBit (hardRows t) (nearCode i (dirOf j).1)=true) := by decide +kernel
-
-private theorem col_counts (t : Fin 15) (m : CutMask) (j : Fin 10) :
-    (edges (chartSet true (hardRows t)) (chartSet false m) (dirOf j)).card =
-      (bvCount (m &&& data t true j)).toNat := by
-  have c := congrArg Finset.card (flipEdges (chartSet true (hardRows t)) (chartSet false m) (dirOf j))
-  rw [Finset.card_map] at c
-  rw [c,count_physical,←chart_card false]
-  apply congrArg Finset.card
-  apply asBits
-  intro i
-  rw [near_chart,member_image]
-  exact colSpec t j i
-
-private theorem data_row : ∀ t j, data t false j = hardRows t &&& fullDirs j := by decide +kernel
 end ParityTree
