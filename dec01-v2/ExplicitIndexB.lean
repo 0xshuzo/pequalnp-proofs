@@ -104,7 +104,7 @@ def protocol (F : CNF n k) (fallback : Fin k) : Expr (Pin F m) → Protocol (Ali
 
 theorem protocol_cost (F : CNF n k) (fallback : Fin k) (e : Expr (Pin F m)) :
     (protocol F fallback e).cost = e.depth := by
-  induction e <;> simp [protocol,Protocol.cost,Expr.depth,*,Nat.max_comm]
+  induction e <;> simp_all [protocol,Protocol.cost,Expr.depth,Nat.max_comm]
 
 theorem protocol_correct (F : CNF n k) (fallback : Fin k) (a : Alice n m) (b : Bob n m)
     (e : Expr (Pin F m)) (one : e.eval (pos F a) = true) (zero : e.eval (neg F b) = false) :
@@ -113,8 +113,8 @@ theorem protocol_correct (F : CNF n k) (fallback : Fin k) (a : Alice n m) (b : B
   | var p => exact decode F a b p one zero
   | const v => cases v <;> simp [Expr.eval] at *
   | conj s t ih jh =>
-    change s.eval (pos F a) && t.eval (pos F a) = true at one
-    change s.eval (neg F b) && t.eval (neg F b) = false at zero
+    change (s.eval (pos F a) && t.eval (pos F a)) = true at one
+    change (s.eval (neg F b) && t.eval (neg F b)) = false at zero
     rcases Bool.and_eq_true_iff.mp one with ⟨sp,tp⟩
     cases bit : s.eval (neg F b) with
     | false => simpa [protocol,Protocol.run,bit] using ih sp bit
@@ -122,8 +122,8 @@ theorem protocol_correct (F : CNF n k) (fallback : Fin k) (a : Alice n m) (b : B
       have tn : t.eval (neg F b) = false := by simpa only [bit,Bool.true_and] using zero
       simpa [protocol,Protocol.run,bit] using jh tp tn
   | disj s t ih jh =>
-    change s.eval (pos F a) || t.eval (pos F a) = true at one
-    change s.eval (neg F b) || t.eval (neg F b) = false at zero
+    change (s.eval (pos F a) || t.eval (pos F a)) = true at one
+    change (s.eval (neg F b) || t.eval (neg F b)) = false at zero
     have sn : s.eval (neg F b) = false := by cases b₁ : s.eval (neg F b) <;> simp_all
     have tn : t.eval (neg F b) = false := by cases b₁ : t.eval (neg F b) <;> simp_all
     cases bit : s.eval (pos F a) with
@@ -164,5 +164,61 @@ theorem depth_floor (F : CNF n k) (unsat : Unsat F) (lifted : SearchFloor F m L)
   apply lifted
   intro a b
   exact protocol_correct F c a b e ((computes _).trans (hitPos F a)) ((computes _).trans (missNeg F unsat b))
+
+
+/-- The alternative upper extension is the monotone hitting CNF indexed by
+Bob's tables. Its negative tests need a single fixed Bob table for all pins. -/
+def hHit (F : CNF n k) (m : Nat) (z : Pin F m → Bool) : Bool :=
+  decide (∀ b : Bob n m, ∃ p : Pin F m, z p = true ∧ neg F b p = false)
+
+theorem hExp_le_hHit (F : CNF n k) (u : Unsat F) (z : Pin F m → Bool) :
+    hExp F m z = true → hHit F m z = true := by
+  simp only [hExp,hHit,decide_eq_true_eq]
+  rintro ⟨a,all⟩ b
+  obtain ⟨c,hc⟩ := u (composed a b)
+  exact ⟨⟨c,select F a c⟩,all c,hc⟩
+
+inductive Query (n k : Nat)
+  | leaf (c : Fin k)
+  | ask (i : Fin n) (yes no : Query n k)
+
+def Query.run (x : Fin n → Bool) : Query n k → Fin k
+  | .leaf c => c
+  | .ask i yes no => if x i then yes.run x else no.run x
+
+def Query.cost : Query n k → Nat
+  | .leaf _ => 0
+  | .ask _ yes no => 1+max yes.cost no.cost
+
+def QueryCorrect (F : CNF n k) (T : Query n k) :=
+  ∀ x, value F (T.run x) (fun j => x (F.variableAt (T.run x) j)) = false
+
+/-- A deterministic query-to-communication simulation supplies this hypothesis
+for the chosen index-gadget size and loss factor. -/
+def Simulates (F : CNF n k) (m : Nat) (scale : Nat) :=
+  ∀ P : Protocol (Alice n m) (Bob n m) (Fin k),
+    (∀ a b, Solves F a b (P.run a b)) →
+    ∃ T : Query n k, QueryCorrect F T ∧ scale * T.cost ≤ P.cost
+
+theorem depth_from_queries (F : CNF n k) (unsat : Unsat F)
+    (queryFloor : ∀ T : Query n k, QueryCorrect F T → Q ≤ T.cost)
+    (simulation : Simulates F m scale) (D : Circuit (Pin F m) size)
+    (computes : ∀ z, D.eval z = hExp F m z) : scale * Q ≤ D.depth := by
+  apply depth_floor F unsat _ D computes
+  intro P hp
+  obtain ⟨T,ht,price⟩ := simulation P hp
+  exact (Nat.mul_le_mul_left _ (queryFloor T ht)).trans price
+
+def oppositeUnits : CNF 1 2 where
+  width := fun _ => 1
+  variableAt := fun _ _ => 0
+  sign := fun c _ => decide (c.val = 0)
+
+private def mixedTable : Bob 1 2 := fun _ t => decide (t.val=1)
+
+theorem independent_hits_fail :
+    (∀ c : Fin 2, ∃ t : Fin (oppositeUnits.width c) → Fin 2,
+          neg oppositeUnits mixedTable ⟨c,t⟩ = true) ∧
+    hExp oppositeUnits 2 (neg oppositeUnits mixedTable) = false := by decide
 
 end ExplicitIndex
