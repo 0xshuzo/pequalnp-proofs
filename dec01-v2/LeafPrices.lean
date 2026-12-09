@@ -1162,10 +1162,10 @@ private theorem pinActivity (i : Fin n) (b : Bool) (f : DMFormula n) : price (pi
   | lit j s => by_cases h:j=i <;> simp [pin,substitute,occurs,h,price,DMFormula.leaves]
   | and u v a c =>
     have h := (meet_spec (pin i b u) (pin i b v) (fun _ => false)).2
-    change price (meet _ _)+(occurs i u+occurs i v)≤u.leaves+v.leaves; omega
+    change price (meet (pin i b u) (pin i b v))+(occurs i u+occurs i v)≤u.leaves+v.leaves; omega
   | or u v a c =>
     have h := (join_spec (pin i b u) (pin i b v) (fun _ => false)).2
-    change price (join _ _)+(occurs i u+occurs i v)≤u.leaves+v.leaves; omega
+    change price (join (pin i b u) (pin i b v))+(occurs i u+occurs i v)≤u.leaves+v.leaves; omega
 
 /-- Minimality compares to simplified outputs, for which constants have price zero. -/
 def minimal (f : DMFormula n) := ∀ t : Output n, (∀ x, value t x=f.eval x) → f.leaves≤price t
@@ -1198,15 +1198,19 @@ private theorem leafSibling (i : Fin n) (s g : Bool) (k : DMFormula n)
   omega
 private theorem positive (k : DMFormula n) : 0<k.leaves := by
   induction k with
-  | lit => decide
-  | and u v a b => exact Nat.add_pos a b
-  | or u v a b => exact Nat.add_pos a b
+  | lit => exact Nat.zero_lt_succ 0
+  | and u v a b => change 0<u.leaves+v.leaves; omega
+  | or u v a b => change 0<u.leaves+v.leaves; omega
 
 private theorem leafCosts (g s : Bool) (i : Fin n) (k : DMFormula n) :
     price (pin i false (gate g (.lit i s) k))+price (pin i true (gate g (.lit i s) k)) ≤ k.leaves := by
   have a := pinActivity i false k
   have b := pinActivity i true k
-  cases g <;> cases s <;> simp only [pinGate,pin,substitute,if_pos rfl,combine,meet,join,price,Bool.if_false_right,Bool.if_true_left] at * <;> omega
+  have pp (b : Bool) : pin i b (.lit i s)=.fixed (if s then b else !b) := by simp [pin,substitute]
+  rw [pinGate,pinGate,pp,pp]
+  cases g <;> cases s <;> first
+    | change price (pin i false k)+0≤k.leaves; omega
+    | change 0+price (pin i true k)≤k.leaves; omega
 
 private def charge (i : Fin n) (f : DMFormula n) := price (pin i false f)+price (pin i true f)+3*occurs i f
 private theorem chargeGateSwap (i : Fin n) (g : Bool) (f k : DMFormula n) :
@@ -1226,7 +1230,7 @@ private theorem terminalGate (i : Fin n) (g s : Bool) (k : DMFormula n) (h : min
   have a := leafCosts g s i k
   have b := positive k
   have z := leafSibling i s g k h
-  unfold charge; rw [occGate,gateSize,z]; simp only [occurs,if_pos rfl,DMFormula.leaves]; omega
+  unfold charge; rw [occGate,gateSize,z]; simp [occurs,DMFormula.leaves] <;> omega
 private theorem rootOne (i : Fin n) (k : DMFormula n) (h : rootVar i k≠0) : ∃ s,k=.lit i s := by
   cases k with
   | and => simp [rootVar] at h
@@ -1253,4 +1257,46 @@ theorem elimination (i : Fin n) (f : DMFormula n) (h : minimal f) :
   | lit j s => by_cases e:j=i <;> simp [charge,pin,substitute,occurs,rootVar,e,DMFormula.leaves,price]
   | and f k a b => exact joinCharges i false f k (a (minimalLeft false f k h)) (b (minimalLeft false k f (minimalSwap false f k h))) h
   | or f k a b => exact joinCharges i true f k (a (minimalLeft true f k h)) (b (minimalLeft true k f (minimalSwap true f k h))) h
+end ParityTree.Elimination
+namespace ParityTree.Elimination
+open AndreevFloor
+private theorem countSum (f : DMFormula n) : (∑ i, occurs i f)=f.leaves := by
+  induction f with
+  | lit j s => simp [occurs,DMFormula.leaves,eq_comm]
+  | and a b x y => simp [occurs,DMFormula.leaves,Finset.sum_add_distrib,x,y]
+  | or a b x y => simp [occurs,DMFormula.leaves,Finset.sum_add_distrib,x,y]
+private theorem multiplicities (f : DMFormula n) (h : minimal f) (M : Nat) (m2 : 2≤M)
+    (hcost : ∀ i : Fin n, ∀ b, M≤price (pin i b f)) (i : Fin n) :
+    2*M + 3*occurs i f≤2*f.leaves := by
+  have e := elimination i f h
+  have a := hcost i false
+  have b := hcost i true
+  have c := pinActivity i false f
+  have root : rootVar i f=0 := by
+    cases f with
+    | lit j s => simp only [DMFormula.leaves] at c; omega
+    | and | or => rfl
+  unfold charge at e; rw [root] at e; omega
+private theorem countCap (f : DMFormula n) (k : Nat) (h : ∀ i,occurs i f≤k) : f.leaves≤n*k := by
+  rw [←countSum]
+  have z := Finset.sum_le_sum (s:=Finset.univ) (fun i _ => h i)
+  simpa using z
+
+theorem thirty_nine_from_twenty_eight (f : DMFormula 6) (h : minimal f)
+    (cuts : ∀ i : Fin 6, ∀ b, 28≤price (pin i b f)) : 39≤f.leaves := by
+  by_contra! small
+  have r := multiplicities f h 28 (by decide) cuts
+  have a := countCap f 6 (fun i => by have q := r i;omega)
+  have b := countCap f 5 (fun i => by have q := r i;omega)
+  have c := countCap f 2 (fun i => by have q := r i;omega)
+  have d := r 0; omega
+
+theorem fifty_two_from_forty (f : DMFormula 7) (h : minimal f)
+    (cuts : ∀ i : Fin 7, ∀ b, 40≤price (pin i b f)) : 52≤f.leaves := by
+  by_contra! small
+  have r := multiplicities f h 40 (by decide) cuts
+  have a := countCap f 7 (fun i => by have q := r i;omega)
+  have b := countCap f 6 (fun i => by have q := r i;omega)
+  have c := countCap f 1 (fun i => by have q := r i;omega)
+  have d := r 0; omega
 end ParityTree.Elimination
