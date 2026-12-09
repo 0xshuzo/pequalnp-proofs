@@ -173,81 +173,99 @@ def nbors (k m v : Nat) : List Nat :=
 private theorem head_tail {u k m : Nat} (h:u < k*m) : (Ring k m).getD u [] = nbors k m u := by
   simp [Ring,nbors,List.getD_eq_getElem?_getD,h]
 
-def wrap (m v : Nat) := v/m*20 + v%m%20
 
-private theorem wrap_rc {m r j : Nat} (h : j < m) : wrap m (r*m+j) = r*20+j%20 := by
-  have pos : 0 < m := by omega
-  unfold wrap
-  rw [Nat.mul_comm r m]
-  simp [Nat.mul_add_div pos,Nat.mul_add_mod,Nat.mod_eq_of_lt h,Nat.div_eq_of_lt h]
+end RingContraction
+namespace RingContraction
 
-private theorem wrap_neighbors {m u : Nat} (mult : 20 ∣ m) (pos : 0 < m) (bound : u < 9*m) :
-    (nbors 9 m u).toFinset.image (wrap m)=(nbors 9 20 (wrap m u)).toFinset := by
-  let r := u/m
-  let j := u%m
-  have jl : j < m := Nat.mod_lt _ pos
-  have rj : r*m+j=u := by dsimp [r,j]; exact Nat.div_add_mod' u m
-  have rl : r < 9 := (Nat.div_lt_iff_lt_mul pos).mpr bound
-  have small : j%20<20 := Nat.mod_lt _ (by decide)
-  have pj : (j%20)%2=j%2 := Nat.mod_mod_of_dvd j (by decide)
-  have inc : ((j+1)%m)%20=(j%20+1)%20 := by
-    rw [Nat.mod_mod_of_dvd _ mult]
-    omega
-  have mapU : wrap m u=r*20+j%20 := rj ▸ wrap_rc jl
-  have old : nbors 9 m u = (r*m+(j+1)%m)::
-    ((if j%2=0 ∧ r+1<9 then [u+m] else []) ++ (if j%2=1 ∧ 1≤r then [u-m] else [])) := rfl
-  have plus : wrap m (u+m)=(r+1)*20+j%20 := by
-    have t : u+m=(r+1)*m+j := by rw [←rj, Nat.add_mul]; omega
-    rw [t,wrap_rc jl]
-  have minus (hr:1≤r) : wrap m (u-m)=(r-1)*20+j%20 := by
-    have t : u-m=(r-1)*m+j := by
-      have h : r=(r-1)+1 := by omega
-      conv_lhs => rw [←rj]; lhs;lhs;lhs;rw [h]
-      rw [Nat.add_mul];simp;omega
-    rw [t,wrap_rc jl]
-  have target : nbors 9 20 (wrap m u)= (r*20+(j%20+1)%20)::
-    ((if j%2=0 ∧ r+1<9 then [r*20+j%20+20] else []) ++
-     (if j%2=1 ∧ 1≤r then [r*20+j%20-20] else [])) := by
-    rw [mapU]
-    unfold nbors
-    have d : (r*20+j%20)/20=r := by omega
-    have q : (r*20+j%20)%20=j%20 := by omega
-    rw [d,q,pj]
-  rw [old,target]
-  have horizontal : wrap m (r*m+(j+1)%m) = r*20+(j%20+1)%20 := by rw [wrap_rc (Nat.mod_lt (j+1) pos),inc]
-  have pu : wrap m (u+m)=r*20+j%20+20 := by rw [plus];omega
-  have md (hr : 1≤r) : wrap m (u-m)=r*20+j%20-20 := by rw [minus hr];omega
-  by_cases up : j%2=0 ∧ r+1<9
+private theorem loop_unusable (v : Nat) (N : Finset Nat) (b : Bool) (self : v∈N) :
+    ¬regular (rowClause v N b) := by
+  intro h
+  have head : (v,!b)∈rowClause v N b := Finset.mem_insert_self ..
+  have mate : (v,b)∈rowClause v N b :=
+    Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ self)
+  have bad := h (v,!b) head
+  apply bad
+  simpa using mate
+
+theorem stutter_graph (F G : List (List Nat)) (s t w : Nat) (f : Nat→Nat)
+    (hl : ∀ u < F.length, f u < G.length)
+    (hn : ∀ u < F.length, f u ∈ (F.getD u []).toFinset.image f ∨
+       (F.getD u []).toFinset.image f=(G.getD (f u) []).toFinset) :
+    Der (Cls F s t) w ∅ → Der (Cls G (f s) (f t)) w ∅ := by
+  apply projection _ _ w f
+  have actual (u : Nat) (hu : u<F.length) (b : Bool) :
+       ¬regular (phi f (rowClause u (F.getD u []).toFinset b)) ∨
+        phi f (rowClause u (F.getD u []).toFinset b) ∈ Cls G (f s) (f t) := by
+    rw [map_clause]
+    rcases hn u hu with mem|eqn
+    · exact Or.inl (loop_unusable _ _ _ mem)
+    · rw [eqn]
+      exact Or.inr (row_member G _ _ _ (hl u hu) b)
+  intro c hc
+  unfold Cls at hc
+  rcases List.mem_append.mp hc with hs|hnr
+  · rcases List.mem_append.mp hs with hpin|hrow
+    · apply Or.inr
+      simp only [List.mem_cons,List.not_mem_nil,or_false] at hpin
+      rcases hpin with rfl|rfl <;> simp [phi,Cls]
+    · obtain ⟨u,hu,rfl⟩ := List.mem_map.mp hrow
+      exact actual _ (List.mem_range.mp hu) true
+  · obtain ⟨u,hu,rfl⟩ := List.mem_map.mp hnr
+    exact actual _ (List.mem_range.mp hu) false
+
+def clip (v : Nat) := min 8 (v/20)*20 + v%20
+
+private theorem clip_neighbors (k u : Nat) (hk : 9≤k) (hu : u<k*20) :
+    clip u ∈ (nbors k 20 u).toFinset.image clip ∨
+    (nbors k 20 u).toFinset.image clip=(nbors 9 20 (clip u)).toFinset := by
+  let r := u/20
+  let j := u%20
+  let h := r*20 + (j+1)%20
+  have rad : (clip u)/20=min 8 r := by dsimp [clip,r];omega
+  have col : (clip u)%20=j := by dsimp [clip,j];omega
+  have hor : clip h=min 8 r*20+(j+1)%20 := by dsimp [h,clip,j,r];omega
+  have ou : nbors k 20 u = h ::
+      ((if j%2=0 ∧ r+1<k then [u+20] else []) ++ (if j%2=1 ∧ 1≤r then [u-20] else [])) := rfl
+  have tar : nbors 9 20 (clip u) = (min 8 r*20+(j+1)%20) ::
+     ((if j%2=0 ∧ min 8 r+1<9 then [clip u+20] else []) ++
+      (if j%2=1 ∧ 1 ≤ min 8 r then [clip u-20] else [])) := by unfold nbors; rw [rad,col]
+  rw [ou,tar]
+  by_cases up : j%2=0 ∧ r+1<k
   · have dn : ¬(j%2=1 ∧ 1≤r) := by omega
-    simp only [if_pos up,if_neg dn,List.cons_append,List.nil_append,List.toFinset_cons,
-       List.toFinset_nil,Finset.image_insert,Finset.image_empty,horizontal,pu]
+    by_cases outer : 8≤r
+    · left
+      have eqn : clip (u+20)=clip u := by dsimp [clip,r] at *;omega
+      simp [up,dn,eqn]
+    · right
+      have tu : j%2=0 ∧ min 8 r+1<9 := by omega
+      have td : ¬(j%2=1 ∧ 1 ≤ min 8 r) := by omega
+      have eqn : clip (u+20)=clip u+20 := by dsimp [clip,r] at *;omega
+      simp [if_pos up,if_neg dn,if_pos tu,if_neg td,hor,eqn]
   · by_cases dn : j%2=1 ∧ 1≤r
-    · simp only [if_neg up,if_pos dn,List.cons_append,List.nil_append,List.toFinset_cons,
-       List.toFinset_nil,Finset.image_insert,Finset.image_empty,horizontal,md dn.2]
-    · simp only [if_neg up,if_neg dn,List.cons_append,List.nil_append,List.toFinset_cons,
-       List.toFinset_nil,Finset.image_insert,Finset.image_empty,horizontal]
+    · by_cases outer : 8<r
+      · left
+        have eqn : clip (u-20)=clip u := by dsimp [clip,r] at *;omega
+        simp [if_neg up,if_pos dn,eqn]
+      · right
+        have tu : ¬(j%2=0 ∧ min 8 r+1<9) := by omega
+        have td : j%2=1 ∧ 1 ≤ min 8 r := by omega
+        have eqn : clip (u-20)=clip u-20 := by dsimp [clip,r] at *;omega
+        simp [if_neg up,if_pos dn,if_neg tu,if_pos td,hor,eqn]
+    · right
+      have tu : ¬(j%2=0 ∧ min 8 r+1<9) := by omega
+      have td : ¬(j%2=1 ∧ 1 ≤ min 8 r) := by omega
+      simp [if_neg up,if_neg dn,if_neg tu,if_neg td,hor]
 
-theorem circular_cover (n k w : Nat) (hn : n>0) (hk : k%(20*n)%20 = 10) :
-    Der (Cls (Ring 9 (20*n)) 0 (k%(20*n))) w ∅ → Der (Cls (Ring 9 20) 0 10) w ∅ := by
-  let m := 20*n
-  have pos : 0 < m := Nat.mul_pos (by decide) hn
-  have mult : 20∣m := dvd_mul_right _ _
-  have h0 : wrap m 0=0 := by simp [wrap]
-  have ht : wrap m (k%m)=10 := by
-    have lt := Nat.mod_lt k pos
-    simpa only [wrap,Nat.div_eq_of_lt lt,Nat.zero_mul,Nat.zero_add,Nat.mod_eq_of_lt lt] using hk
-  intro proof
-  rw [←h0,←ht]
-  apply covers_graph _ _ _ _ _ (wrap m) _ _ proof
-  · intro u hu
-    simp [Ring] at hu ⊢
-    have h := (Nat.div_lt_iff_lt_mul pos).mpr hu
-    unfold wrap
+theorem radial_cover (k w : Nat) (hk : 9≤k) :
+    Der (Cls (Ring k 20) 0 10) w ∅ → Der (Cls (Ring 9 20) 0 10) w ∅ := by
+  intro pr
+  apply stutter_graph _ _ 0 10 w clip _ _ pr
+  · intro u _
+    simp [Ring,clip]
     omega
   · intro u hu
     simp [Ring] at hu
-    have h := (Nat.div_lt_iff_lt_mul pos).mpr hu
-    have l : wrap m u<9*20 := by unfold wrap;omega
-    rw [head_tail hu, head_tail l]
-    exact wrap_neighbors mult pos hu
+    have lt : clip u < 9*20 := by unfold clip;omega
+    rw [head_tail hu,head_tail lt]
+    exact clip_neighbors k u hk hu
 end RingContraction
