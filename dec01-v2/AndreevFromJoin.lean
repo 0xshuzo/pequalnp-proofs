@@ -1,28 +1,52 @@
 import Mathlib
 
-set_option linter.unusedTactic false
-set_option linter.unreachableTactic false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedVariables false
+/-!
+# De Morgan formulas and leaf size
 
-/- The signed-tree declarations below reproduce the constructors, leaf convention and
-evaluation of PEqualNP.Defs.DeMorganFormula so this adoption question can be read
-with Mathlib alone. -/
+A de Morgan formula on `n` inputs is a binary tree whose inner nodes are AND or OR and whose
+leaves are literals: an input or the negation of an input. Negations sit only at the leaves and
+cost nothing; there are no constants, so every formula has at least one leaf. The leaf size is
+the number of leaves, counting every occurrence of a literal. This is the usual formula size
+measure over the de Morgan basis.
+
+It differs from the circuit size of `Defs/MetaComplexity.lean` in two ways: nothing is shared
+(a subformula used twice is written twice), and negations are free.
+
+* `DMFormula n`: the formulas. `DMFormula.eval φ x`: the value at the input `x`.
+* `DMFormula.leaves φ`: the number of leaves.
+* `HasLeafSize n f s`: some formula with at most `s` leaves computes `f`.
+-/
+
+namespace PEqualNP.MetaComplexity
+
+/-- A de Morgan formula on `n` inputs: a literal `lit i b` (the input `i` when `b` is true, its
+negation when `b` is false), or the AND or the OR of two formulas. -/
+inductive DMFormula (n : ℕ) : Type
+  | lit : Fin n → Bool → DMFormula n
+  | and : DMFormula n → DMFormula n → DMFormula n
+  | or : DMFormula n → DMFormula n → DMFormula n
+
+/-- The value of a formula at the input `x`. -/
+def DMFormula.eval {n : ℕ} : DMFormula n → (Fin n → Bool) → Bool
+  | DMFormula.lit i b, x => if b then x i else !x i
+  | DMFormula.and φ ψ, x => φ.eval x && ψ.eval x
+  | DMFormula.or φ ψ, x => φ.eval x || ψ.eval x
+
+/-- The number of leaves of a formula, every occurrence of a literal counted. -/
+def DMFormula.leaves {n : ℕ} : DMFormula n → ℕ
+  | DMFormula.lit _ _ => 1
+  | DMFormula.and φ ψ => φ.leaves + ψ.leaves
+  | DMFormula.or φ ψ => φ.leaves + ψ.leaves
+
+/-- `f` is computed by a de Morgan formula with at most `s` leaves. -/
+def HasLeafSize (n : ℕ) (f : (Fin n → Bool) → Bool) (s : ℕ) : Prop :=
+  ∃ φ : DMFormula n, φ.leaves ≤ s ∧ ∀ x : Fin n → Bool, φ.eval x = f x
+
+end PEqualNP.MetaComplexity
+
+open PEqualNP.MetaComplexity
+
 namespace AndreevFloor
-
-inductive DMFormula (n : ℕ) where
-  | lit (i : Fin n) (b : Bool)
-  | and (l r : DMFormula n)
-  | or (l r : DMFormula n)
-
-def DMFormula.eval : DMFormula n → (Fin n → Bool) → Bool
-  | .lit i b, x => if b then x i else !x i
-  | .and l r, x => l.eval x && r.eval x
-  | .or l r, x => l.eval x || r.eval x
-
-def DMFormula.leaves : DMFormula n → ℕ
-  | .lit _ _ => 1
-  | .and l r | .or l r => l.leaves + r.leaves
 
 inductive Atom (n : ℕ) where
   | fixed (b : Bool)
@@ -950,5 +974,40 @@ theorem balanced_log_three (m t : ℕ) (hm : 8 ≤ m) (c : ℝ) (hc : 0 ≤ c)
   have a2 := mul_le_mul_of_nonneg_right price (sq_nonneg (m:ℝ))
   have a3 := mul_le_mul_of_nonneg_right a2 (Nat.cast_nonneg F.leaves : 0 ≤ (F.leaves:ℝ))
   nlinarith only [ans,a3]
+
+end AndreevFloor
+namespace AndreevFloor
+
+/-- The public JOIN hypothesis uses a real exponent G ≥ 2. At every independent
+rate in [0,1] it dominates the quadratic estimate in the required direction. -/
+theorem shrink_from_exponent {G c p L expected : ℝ} (g : 2 ≤ G) (c0 : 0 ≤ c)
+    (lo : 0 ≤ p) (hi : p ≤ 1) (l0 : 0 ≤ L)
+    (bound : expected ≤ c*(p^G*L+1)) :
+    expected ≤ c*(p^2*L+1) := by
+  have cmp : p^G ≤ p^2 := by
+    rcases eq_or_lt_of_le lo with h | hp
+    · subst p
+      rw [Real.zero_rpow (by linarith : G ≠ 0)]
+      norm_num
+    · have h := Real.rpow_le_rpow_of_exponent_ge hp hi g
+      simpa only [Real.rpow_two] using h
+  exact bound.trans (mul_le_mul_of_nonneg_left
+    (add_le_add_right (mul_le_mul_of_nonneg_right cmp l0) _) c0)
+
+open BlockHit
+
+theorem andreev_floor_from_join (m t : ℕ) (hm : 8 ≤ m) (c G : ℝ) (hc : 0 ≤ c) (hg : 2 ≤ G)
+    (t16 : 16 ≤ t) (ct : 1024*c ≤ (t:ℝ)) (mt : 2^t ≤ m) (n : ℕ) (eqN : n = 2^m)
+    (width : Fin m → ℕ) (balanced : ∀ i, n/m ≤ width i)
+    (layout : Fin n ≃ (i : Fin m) × Fin (width i))
+    (slots : Fin (2*n) ≃ (Fin m → Bool) ⊕ Fin n)
+    (F : DMFormula (2*n)) (andreev : ∀ h x, F.eval (board slots h x) = h (bitAddress layout x))
+    (shrink : ∀ p : ℝ, 0 ≤ p → p ≤ 1 → ∀ f : DMFormula n, (∑ r : Draw width,
+      (∏ i, allWeight p (r i)) * (leastResidual f (fun j => r (layout j).1 (layout j).2) : ℝ)) ≤
+      c*(p^G*(f.leaves:ℝ)+1)) :
+    (n:ℝ)^3/(m:ℝ)^3 ≤ (F.leaves:ℝ) := by
+  apply balanced_log_three m t hm c hc t16 ct mt n eqN width balanced layout slots F andreev
+  intro p lo hi f
+  exact shrink_from_exponent hg hc lo hi (Nat.cast_nonneg _ (α:=ℝ)) (shrink p lo hi f)
 
 end AndreevFloor
