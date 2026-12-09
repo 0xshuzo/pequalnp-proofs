@@ -1007,3 +1007,149 @@ theorem lower (G : Game 4 L) : 25 ≤ Fintype.card L := by
   exact ab atZ'
 
 end MatchingRectangleFloor.PairProfiles.Game.FourBoard
+
+
+namespace MatchingRectangleFloor.PairProfiles.Game
+open Finset
+variable {m k : ℕ} {L : Type} [Fintype L] [DecidableEq L] (G : Game m L)
+
+/-- A k-output restriction retains at most k² main labels plus the surplus of its outputs. -/
+theorem heredity (e : Fin k ↪ Fin m) (i₀ : Fin k) :
+    ∃ (T : Finset L) (_H : Game k T),
+      T.card ≤ k*k+∑ i : Fin k, (G.extra (e i)).card := by
+  classical
+  letI : Nonempty (Fin k) := ⟨i₀⟩
+  let E : (Fin k ⊕ {z : Fin m // z ∉ Set.range e}) ≃ Fin m :=
+    (Equiv.sumCongr (Equiv.ofInjective e e.injective) (Equiv.refl _)).trans
+      (Equiv.sumCompl (fun z : Fin m => z ∈ Set.range e))
+  have axis (i : Fin k) : E (Sum.inl i)=e i := rfl
+  let row := fun π : Equiv.Perm (Fin k) =>
+    (E.symm.trans (Equiv.sumCongr π (Equiv.refl _))).trans E
+  have on_row (π) (i : Fin k) : row π (e i)=e (π i) := by
+    calc row π (e i) = row π (E (Sum.inl i)) := by rw [axis]
+         _ = E (Sum.inl (π i)) := by simp [row]
+         _ = e (π i) := rfl
+  let U := (univ : Finset (Fin k)).map e
+  have insideU (i : Fin k) : e i∈U := mem_map.mpr ⟨i,mem_univ _,rfl⟩
+  let col := fun q : Col k => (q.1.map e,q.2.map e ∪ Uᶜ)
+  have allowed (q : Col k) (hq : Legal q) : Legal (col q) := by
+    have dis : Disjoint (q.2.map e) Uᶜ := disjoint_left.mpr (by
+      intro a ha hc
+      obtain ⟨i,_,rfl⟩ := mem_map.mp ha
+      exact mem_compl.mp hc (insideU i))
+    have sub : k ≤ m := by simpa using Fintype.card_le_of_injective e e.injective
+    change (q.1.map e).card+(q.2.map e ∪ Uᶜ).card=m+1
+    simp only [card_union_of_disjoint dis,card_map,card_compl,U,card_univ,Fintype.card_fin]
+    change q.1.card+q.2.card=k+1 at hq
+    omega
+  let bank := fun i : Fin k => G.extra (e i) ∪
+    (univ : Finset (Fin k)).image (fun j => G.main (e i) (e j))
+  let T := (univ : Finset (Fin k)).biUnion bank
+  have main_mem (i j : Fin k) : G.main (e i) (e j)∈T :=
+    mem_biUnion.mpr ⟨i,mem_univ _,mem_union_right _ (mem_image.mpr ⟨j,mem_univ _,rfl⟩)⟩
+  have used (π) (p : Col k) (legal : Legal p) : G.leaf (row π) (col p)∈T := by
+    have lg := allowed p legal
+    obtain ⟨i,_,hu⟩ := mem_map.mp (G.correct (row π) (col p) lg).1
+    by_cases extra : G.leaf (row π) (col p)∈G.extra (e i)
+    · exact mem_biUnion.mpr ⟨i,mem_univ _,mem_union_left _ extra⟩
+    · have hh := G.normal lg hu.symm extra
+      rw [on_row] at hh
+      rw [hh]
+      exact main_mem _ _
+  let leaf (π : Equiv.Perm (Fin k)) (p : Col k) : T :=
+    if h : Legal p then ⟨G.leaf (row π) (col p), used π p h⟩ else
+      ⟨G.main (e i₀) (e i₀),main_mem i₀ i₀⟩
+  let read := Function.invFun e
+  have read_e (i : Fin k) : read (e i)=i := Function.leftInverse_invFun e.injective i
+  refine ⟨T,⟨leaf,fun l => read (G.ans l.val),?_,?_⟩,?_⟩
+  · intro π σ p q hp hq eq
+    apply Subtype.ext
+    have same := congrArg Subtype.val eq
+    simpa [leaf,hp,hq] using G.rect (row π) (row σ) (col p) (col q)
+      (allowed _ hp) (allowed _ hq) (by simpa [leaf,hp,hq] using same)
+  · intro π p hp
+    simp only [leaf,dif_pos hp]
+    obtain ⟨ha,hb⟩ := G.correct (row π) (col p) (allowed p hp)
+    obtain ⟨i,hi,eq⟩ := mem_map.mp ha
+    rw [←eq,on_row] at hb
+    rw [←eq,read_e]
+    refine ⟨hi,?_⟩
+    rcases mem_union.mp hb with h | h
+    · obtain ⟨j,hj,applyeq⟩ := mem_map.mp h
+      rwa [←e.injective applyeq]
+    · exact False.elim (mem_compl.mp h (insideU _))
+  · calc T.card ≤ ∑ i : Fin k, (bank i).card := card_biUnion_le
+         _ ≤ ∑ i : Fin k, ((G.extra (e i)).card+k) := by
+           apply sum_le_sum
+           intro i _
+           exact (card_union_le _ _).trans (Nat.add_le_add_left
+             (show ((univ : Finset (Fin k)).image (fun j => G.main (e i) (e j))).card ≤ k by
+               simpa using (card_image_le (s := (univ : Finset (Fin k))) (f := fun j => G.main (e i) (e j)))) _)
+         _ = _ := by simp [sum_add_distrib,Nat.add_comm]
+end MatchingRectangleFloor.PairProfiles.Game
+
+namespace MatchingRectangleFloor.SampleAverage
+open Finset
+theorem sharp {m k B q : ℕ} (f : Fin m → ℕ) (hm : k ≤ m) (hcut : k*q < B + k)
+    (localFloor : ∀ e : Fin k ↪ Fin m, B ≤ ∑ i, f (e i)) :
+    B + (m-k)*q ≤ ∑ j, f j := by
+  classical
+  have on_set (S : Finset (Fin m)) (size : S.card= k) : B ≤ ∑ j ∈ S, f j := by
+    let e : Fin k ≃ S := (S.equivFinOfCardEq size).symm
+    let i : Fin k ↪ Fin m := ⟨fun x => (e x).val, fun x y h => e.injective (Subtype.ext h)⟩
+    calc B ≤ ∑ x : Fin k, f (i x) := localFloor i
+         _ = ∑ x : S, f x.val := Equiv.sum_comp e (fun y : S => f y.val)
+         _ = ∑ x ∈ S, f x := Finset.sum_coe_sort S f
+  let A := (univ : Finset (Fin m)).filter (fun i => f i < q)
+  have few : A.card≤ k := by
+    by_contra h
+    obtain ⟨S,sub,size⟩ := exists_subset_card_eq (s:=A) (n:= k) (by omega)
+    have each : ∀ j ∈ S, f j + 1 ≤ q := by
+      intro j hj
+      exact (mem_filter.mp (sub hj)).2
+    have sum := sum_le_sum each
+    simp only [sum_add_distrib,sum_const,size,nsmul_eq_mul,mul_one] at sum
+    simp only [Nat.cast_id] at sum
+    have := on_set S size
+    omega
+  obtain ⟨S,sub,size⟩ := exists_superset_card_eq few
+    (by simpa using hm : k ≤ Fintype.card (Fin m))
+  have base := on_set S size
+  have rest : ∑ _j ∈ Sᶜ, q ≤ ∑ j ∈ Sᶜ, f j := by
+    apply sum_le_sum
+    intro j hj
+    by_contra low
+    have hA : j ∈ A := mem_filter.mpr ⟨mem_univ _,by omega⟩
+    exact (mem_compl.mp hj) (sub hA)
+  rw [sum_const,card_compl,size,Fintype.card_fin,nsmul_eq_mul] at rest
+  simp only [Nat.cast_id] at rest
+  have part := sum_add_sum_compl S f
+  exact (Nat.add_le_add base rest).trans_eq part
+
+end MatchingRectangleFloor.SampleAverage
+
+
+namespace MatchingRectangleFloor.PairProfiles.Game
+open Finset
+theorem scale_four {m : ℕ} {L : Type} [Fintype L] [DecidableEq L] (G : Game m L)
+    (hm : 4 ≤ m) : m * m + (3 * m - 3) ≤ Fintype.card L := by
+  classical
+  have localFloor (e : Fin 4 ↪ Fin m) : 9 ≤ ∑ i, (G.extra (e i)).card := by
+    obtain ⟨T,H,bound⟩ := heredity G e 0
+    have low : 25 ≤ T.card := by simpa using FourBoard.lower H
+    omega
+  have global := MatchingRectangleFloor.SampleAverage.sharp (k:=4) (B:=9) (q:=3)
+    (fun j => (G.extra j).card) hm (by decide) localFloor
+  have part := Finset.card_eq_sum_card_fiberwise (f := G.ans) (s := (univ : Finset L))
+    (t := (univ : Finset (V m))) (fun l _ => mem_univ (G.ans l))
+  have count : Fintype.card L = m * m + ∑ j : V m, (G.extra j).card := by
+    change (univ : Finset L).card = _
+    rw [part]
+    change (∑ j : V m, (G.fiber j).card) = _
+    simp only [G.fiber_card, sum_add_distrib, sum_const, card_univ,
+      Fintype.card_fin, nsmul_eq_mul, Nat.cast_id]
+  rw [count]
+  apply Nat.add_le_add_left
+  change 9 + (m - 4) * 3 ≤ ∑ j : V m, (G.extra j).card at global
+  omega
+end MatchingRectangleFloor.PairProfiles.Game
