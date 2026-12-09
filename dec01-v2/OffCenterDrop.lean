@@ -116,61 +116,65 @@ theorem row_mass (k t : ℕ) (ht : 2*t≤k) :
 
 end MatchingRectangleFloor.HarmonicLayers
 namespace MatchingRectangleFloor.HarmonicLayers
-theorem adjacent_central (u : ℕ) :
-    (u+1)*(2*u+1).choose u=(2*u+1)*(2*u).choose u := by
-  have h₁ := choose_factorials (2*u) u (by omega)
-  have h₂ := choose_factorials (2*u+1) u (by omega)
-  rw [show 2*u-u=u by omega] at h₁
-  rw [show 2*u+1-u=u+1 by omega,Nat.factorial_succ u,Nat.factorial_succ (2*u)] at h₂
-  apply Nat.eq_of_mul_eq_mul_right (show 0 < u.factorial*u.factorial by positivity)
+
+theorem choose_step (m t : ℕ) (ht : t < m) :
+    m.choose (t+1)*(t+1)=m.choose t*(m-t) := by
+  have e := choose_factorials m (t+1) ht
+  have f := choose_factorials m t ht.le
+  have n : m-t=(m-(t+1))+1 := by omega
+  rw [Nat.factorial_succ t] at e
+  rw [n,Nat.factorial_succ] at f
+  apply Nat.eq_of_mul_eq_mul_right (show 0<t.factorial*(m-(t+1)).factorial by positivity)
   calc
-    _ = (2*u+1)*(2*u).factorial := by simpa only [Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using h₂
-    _ = _ := by rw [←h₁];ring
+    _ = m.factorial := by simpa only [Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using e
+    _ = _ := by simpa only [n,Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using f.symm
 
-theorem double_central (u : ℕ) :
-    (2*(u+1)).choose (u+1)=2*(2*u+1).choose u := by
-  have symm : (2*u+1).choose (u+1)=(2*u+1).choose u := by
-    simpa only [show 2*u+1-u=u+1 by omega] using Nat.choose_symm (by omega : u≤2*u+1)
-  rw [show 2*(u+1)=(2*u+1)+1 by omega, Nat.choose_succ_succ,symm]
-  omega
+end MatchingRectangleFloor.HarmonicLayers
+namespace MatchingRectangleFloor.HarmonicLayers
 
-theorem sharp_even (u : ℕ) (hp : 0<u) : (16:ℕ)^u ≤ 4*u*((2*u).choose u)^2 := by
-  induction u with
-  | zero => omega
-  | succ u ih =>
-    by_cases z : u=0
-    · subst u;decide
-    have hi := ih (by omega)
-    let A := (2*u).choose u
-    let B := (2*u+1).choose u
-    have ratio : (u+1)*B=(2*u+1)*A := adjacent_central u
-    have scaled : ((u+1)*B)^2=((2*u+1)*A)^2 := congrArg (fun n : ℕ => n^2) ratio
-    change 16^(u+1) ≤ 4*(u+1)*((2*(u+1)).choose (u+1))^2
-    rw [pow_succ,double_central]
-    apply Nat.le_of_mul_le_mul_left (a:=u+1) _ (by omega)
-    change 16^u ≤ 4*u*A^2 at hi
-    change (u+1)*(16^u*16) ≤ (u+1)*(4*(u+1)*(2*B)^2)
-    nlinarith only [Nat.mul_le_mul_right (16*(u+1)) hi,scaled,Nat.zero_le (A^2)]
+theorem binomial_drop (k i : ℕ) (hi : i<k/2) :
+    k*(k.choose (k/2-i)) ≤ k*(k.choose (k/2-(i+1)))+4*(i+1)*(k.choose (k/2)) := by
+  let v := k/2-i
+  let n := k-v+1
+  let A := (k.choose v : ℤ)
+  let B := (k.choose (v-1) : ℤ)
+  let C := (k.choose (k/2) : ℤ)
+  have hv : 0<v := by dsimp [v];omega
+  have e := choose_step k (v-1) (by dsimp [v];omega)
+  rw [show v-1+1=v by omega, show k-(v-1)=n by dsimp [v,n];omega] at e
+  have eq : A*(v:ℤ)=B*(n:ℤ) := by exact_mod_cast e
+  have nv : (v:ℤ)≤(n:ℤ) := by exact_mod_cast (by dsimp [n,v];omega : v≤n)
+  have np : (0:ℤ)<n := by dsimp [n];positivity
+  have an : (0:ℤ)≤A := by dsimp [A];positivity
+  have ac : A≤C := by exact_mod_cast Nat.choose_le_middle v k
+  have ab : B≤A := by
+    apply le_of_mul_le_mul_left (a:=(n:ℤ)) _ np
+    nlinarith only [eq,mul_le_mul_of_nonneg_left nv an]
+  have kn : (k:ℤ)≤2*(n:ℤ) := by exact_mod_cast (by dsimp [n,v];omega : k≤2*n)
+  have diff : (n:ℤ)-(v:ℤ)≤2*((i:ℤ)+1) := by
+    have e : n≤v+2*(i+1) := by dsimp [n,v];omega
+    omega
+  have p := mul_le_mul_of_nonneg_right kn (sub_nonneg.mpr ab)
+  have q := mul_le_mul_of_nonneg_right diff an
+  have s := mul_le_mul_of_nonneg_left ac (by positivity : (0:ℤ)≤4*(i+1))
+  rw [show k/2-(i+1)=v-1 by dsimp [v];omega]
+  have concl : (k:ℤ)*A≤(k:ℤ)*B+4*((i:ℤ)+1)*C := by nlinarith only [eq,p,q,s]
+  exact_mod_cast concl
 
-theorem square_middle (k : ℕ) : 4^k ≤ 4*(k+1)*(k.choose (k/2))^2 := by
-  let u := k/2
-  by_cases z : u=0
-  · have j : k=0 ∨ k=1 := by dsimp [u] at z;omega
-    rcases j with rfl|rfl <;> decide
-  have e := sharp_even u (by omega)
-  have ev : (4:ℕ)^(2*u)=16^u := by rw [pow_mul];norm_num
-  have parity : k=2*u ∨ k=2*u+1 := by dsimp [u];omega
-  change 4^k ≤ 4*(k+1)*(k.choose u)^2
-  rcases parity with he|ho
-  · rw [he,ev]
-    exact e.trans (Nat.mul_le_mul_right _ (by omega))
-  · let A := (2*u).choose u
-    let B := (2*u+1).choose u
-    have ratio : (u+1)*B=(2*u+1)*A := adjacent_central u
-    have scaled := congrArg (fun n : ℕ => n^2) ratio
-    rw [ho,pow_succ,ev]
-    change 16^u ≤ 4*u*A^2 at e
-    change 16^u*4 ≤ 4*(2*u+1+1)*B^2
-    apply Nat.le_of_mul_le_mul_left (a:=u+1) _ (by omega)
-    nlinarith only [Nat.mul_le_mul_right (4*(u+1)) e,scaled,Nat.zero_le (A^2),Nat.zero_le (u*A^2),Nat.zero_le (u^2*A^2)]
+theorem binomial_step_sum (k s : ℕ) (hs : s≤k/2) :
+    k*k.choose (k/2) ≤ k*k.choose (k/2-s)+4*s^2*k.choose (k/2) := by
+  induction s with
+  | zero => simp
+  | succ s ih =>
+    have prev := ih (by omega)
+    have step := binomial_drop k s hs
+    nlinarith only [prev,step,Nat.zero_le (s*k.choose (k/2))]
+
+theorem near_middle (k s : ℕ) (pos : 0<k) (hs : s≤k/2) (small : 16*s^2≤k) :
+    3*k.choose (k/2)≤4*k.choose (k/2-s) := by
+  have eq := binomial_step_sum k s hs
+  have scale := Nat.mul_le_mul_right (k.choose (k/2)) small
+  apply Nat.le_of_mul_le_mul_left (a:=k) _ pos
+  nlinarith only [eq,scale]
+
 end MatchingRectangleFloor.HarmonicLayers
