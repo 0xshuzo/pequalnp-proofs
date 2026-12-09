@@ -770,219 +770,67 @@ theorem min_holes (hm : 3 ≤ m) {w z : V m} (wz : w≠z) :
 end MatchingRectangleFloor.PairProfiles.Game
 namespace MatchingRectangleFloor.PairProfiles.Game
 open Finset
-variable {m : ℕ} {L : Type} [Fintype L] [DecidableEq L] (G : Game m L)
-noncomputable def shapeOwners (R : Finset (V m)) := (univ : Finset (V m)).filter (fun j => R∈shapes G j)
-
-theorem paid_star (w : V m) :
-    (∑ z, (shapeOwners G {z}).card) + (∑ z ∈ univ.erase w, (pairOwners G w z).card) ≤
-      ∑ j, (G.extra j).card := by
-  classical
-  let A := (univ : Finset (V m)).image (fun z => ({z} : Finset (V m)))
-  let B := (univ.erase w).image (fun z => ({w,z} : Finset (V m)))
-  let cost (R : Finset (V m)) := (shapeOwners G R).card
-  have one : (∑ z, cost {z})=∑ R ∈ A, cost R := by
-    symm
-    apply sum_image
-    intro a _ b _ eq
-    simpa only [singleton_inj] using eq
-  have two : (∑ z ∈ univ.erase w, (pairOwners G w z).card)=∑ R ∈ B,cost R := by
-    change (∑ z ∈ univ.erase w, cost {w,z})=_
-    symm
-    apply sum_image
-    intro a ha b _ eq
-    change ({w,a} : Finset (V m)) = {w,b} at eq
-    have mem : a∈({w,b}:Finset (V m)) := by
-      rw [←eq]
-      exact mem_insert_of_mem (mem_singleton_self a)
-    exact (mem_insert.mp mem).resolve_left (mem_erase.mp ha).1
-      |> mem_singleton.mp
-  have dis : Disjoint A B := disjoint_left.mpr (by
-    intro R h k
-    obtain ⟨a,_,rfl⟩ := mem_image.mp h
-    obtain ⟨b,hb,eq⟩ := mem_image.mp k
-    have size := congrArg Finset.card eq
-    have bw := (mem_erase.mp hb).1
-    simpa [Ne.symm bw] using size)
-  change (∑ z, cost {z}) + (∑ z ∈ univ.erase w, (pairOwners G w z).card) ≤ _
-  rw [one,two,←sum_union dis]
-  calc (∑ R ∈ A ∪ B,cost R) ≤ ∑ R : Finset (V m),cost R :=
-         sum_le_univ_sum_of_nonneg (fun R => Nat.zero_le _)
-       _ = ∑ j, (shapes G j).card := by
-         simp only [cost,shapeOwners,card_filter]
-         rw [sum_comm]
-         apply sum_congr rfl
-         intro j _
-         simp
-       _ ≤ _ := sum_le_sum (fun j _ => card_image_le)
-
-theorem quadratic (G : Game m L) (hm : 3 ≤ m) : 2 * (m*m)+1 ≤ Fintype.card L+2*m := by
-  classical
-  let holesAt (z : V m) := (holes G z).card
-  let starCost (w z : V m) := (pairOwners G w z).card
-  have pos : 0 < m := by omega
-  obtain ⟨w,_,maxW⟩ := exists_max_image (univ : Finset (V m)) holesAt ⟨⟨0,pos⟩,mem_univ _⟩
-  have one (z : V m) (hz : z ∈ univ.erase w) : holesAt z ≤ starCost w z+1 := by
-    have h := min_holes G hm (Ne.symm (mem_erase.mp hz).1)
-    rw [min_eq_right (maxW z (mem_univ _))] at h
-    exact h
-  have bound := sum_le_sum one
-  have other : (univ.erase w).card=m-1 := by simp
-  simp only [sum_add_distrib,sum_const,other,nsmul_eq_mul,Nat.cast_id,mul_one] at bound
-  have rest := sum_erase_add univ holesAt (mem_univ w)
-  have allw : holesAt w ≤ m := by simpa [holesAt] using (card_le_univ (holes G w))
-  have gap (z : V m) : (shapeOwners G {z}).card+holesAt z=m := by
-    have dual : holes G z=(shapeOwners G {z})ᶜ := by ext j; simp [holes,shapeOwners]
-    change _+(holes G z).card=_
-    rw [dual,card_compl,Fintype.card_fin]
-    have le := card_le_univ (shapeOwners G {z})
-    simp only [Fintype.card_fin] at le
-    omega
-  have total := sum_congr (s := (univ : Finset (V m))) rfl (fun z _ => gap z)
-  simp only [sum_add_distrib,sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul,Nat.cast_id] at total
-  have budget := paid_star G w
-  change _ + (∑ z ∈ univ.erase w, starCost w z) ≤ _ at budget
-  have part := card_eq_sum_card_fiberwise (f := G.ans) (s := (univ : Finset L))
-    (t := (univ : Finset (V m))) (fun l _ => mem_univ (G.ans l))
-  have labels : Fintype.card L=m*m+∑ j : V m,(G.extra j).card := by
-    change (univ : Finset L).card=_
-    rw [part]
-    change (∑ j : V m,(G.fiber j).card)=_
-    simp only [G.fiber_card,sum_add_distrib,sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul,Nat.cast_id]
-  omega
-end MatchingRectangleFloor.PairProfiles.Game
-namespace MatchingRectangleFloor.PairProfiles.Game
-open Finset
+open ThreeRestriction (seen support_sub)
 variable {m : ℕ} {L : Type} [Fintype L] [DecidableEq L] (G : Game m L)
 
-theorem avoid_empty (hm : 3 ≤ m) {w z : V m} (wz : w≠z)
-    (many : 2 ≤ (holes G w).card) (some : 1 ≤ (holes G z).card) :
-    1 ≤ (pairOwners G w z).card := by
-  classical
-  by_contra! empty
-  have eq : pairOwners G w z=∅ := card_eq_zero.mp (by omega)
-  obtain ⟨a,ha,b,hb,ne⟩ := one_lt_card.mp many
-  obtain ⟨c,hc⟩ := card_pos.mp some
-  have unique (j : V m) (hj : j∈holes G w) : j=c :=
-    crossing_holes G hm wz (by simpa only [eq,sdiff_empty] using hj)
-      (by simpa only [eq,sdiff_empty] using hc)
-  exact ne ((unique a ha).trans (unique b hb).symm)
+theorem omitted_answer {j d w z : V m} (wz : w≠z) (π : Equiv.Perm (V m))
+    (img : π j=z) (om : π d=w) : G.ans (G.leaf π (doubleCol d w z))=j := by
+  have ok := G.correct π _ (legal_double (d:=d) wz)
+  rcases mem_insert.mp ok.2 with dest | dest
+  · exact False.elim ((mem_erase.mp ok.1).1 (π.injective (dest.trans om.symm)))
+  · exact π.injective ((mem_singleton.mp dest).trans img.symm)
 
-theorem paid_two (w v : V m) (wv : w ≠ v) :
-    (∑ z, (shapeOwners G {z}).card) + (∑ z ∈ univ.erase w, (pairOwners G w z).card) +
-       (∑ z ∈ (univ.erase w).erase v, (pairOwners G v z).card) ≤ ∑ j, (G.extra j).card := by
-  classical
-  let A := (univ : Finset (V m)).image (fun z => ({z} : Finset (V m)))
-  let star := fun (a : V m) (S : Finset (V m)) => S.image (fun z => ({a,z} : Finset (V m)))
-  let B := star w (univ.erase w)
-  let C := star v ((univ.erase w).erase v)
-  let cost (R : Finset (V m)) := (shapeOwners G R).card
-  have one : (∑ z, cost {z})=∑ R ∈ A, cost R := by
-    symm
-    apply sum_image
-    intro a _ b _ eq
-    simpa only [singleton_inj] using eq
-  have star_sum (a : V m) (S : Finset (V m)) (out : a∉S) :
-      (∑ z∈S,(pairOwners G a z).card) = ∑ R∈star a S,cost R := by
-    change (∑ z∈S,cost {a,z})=_
-    symm
-    apply sum_image
-    intro x hx y _ eq
-    change ({a,x} : Finset (V m)) = {a,y} at eq
-    have mem : x∈({a,y}:Finset (V m)) := by
-      rw [←eq]
-      exact mem_insert_of_mem (mem_singleton_self x)
-    rcases mem_insert.mp mem with h | h
-    · exact False.elim (out (h ▸ hx))
-    · exact mem_singleton.mp h
-  have dis_one (a : V m) (S : Finset (V m)) (out : a∉S) : Disjoint A (star a S) := by
-    apply disjoint_left.mpr
-    intro R hr hs
-    obtain ⟨i,_,rfl⟩ := mem_image.mp hr
-    obtain ⟨b,hb,eq⟩ := mem_image.mp hs
-    have ne : a≠b := fun h => out (h.symm ▸ hb)
-    have cap := congrArg Finset.card eq
-    simpa [ne] using cap
-  have dis_BC : Disjoint B C := disjoint_left.mpr (by
-    intro R hr hs
-    obtain ⟨i,_,rfl⟩ := mem_image.mp hr
-    obtain ⟨b,hb,eq⟩ := mem_image.mp hs
-    change ({v,b} : Finset (V m)) = {w,i} at eq
-    have inside : w∈({v,b}:Finset (V m)) := by
-      rw [eq]
-      exact mem_insert_self w {i}
-    rcases mem_insert.mp inside with eq' | eq'
-    · exact wv eq'
-    · exact (mem_erase.mp (mem_erase.mp hb).2).1 (mem_singleton.mp eq').symm)
-  have dB : Disjoint A B := dis_one _ _ (notMem_erase _ _)
-  have dC : Disjoint A C := dis_one _ _ (notMem_erase _ _)
-  have dBC : Disjoint (A ∪ B) C := disjoint_union_left.mpr ⟨dC,dis_BC⟩
-  change (∑ z,cost {z}) + _ + _ ≤ _
-  rw [one,star_sum w _ (notMem_erase _ _),star_sum v _ (notMem_erase _ _)]
-  change (∑ R∈A,cost R)+(∑ R∈B,cost R)+(∑ R∈C,cost R)≤_
-  rw [←sum_union dB,←sum_union dBC]
-  calc (∑ R∈(A∪B)∪C,cost R) ≤ ∑ R : Finset (V m),cost R :=
-         sum_le_univ_sum_of_nonneg (fun R => Nat.zero_le _)
-       _ = ∑ j,(shapes G j).card := by
-         simp only [cost,shapeOwners,card_filter]
-         rw [sum_comm]
-         apply sum_congr rfl
-         intro j _
-         simp
-       _ ≤ _ := sum_le_sum (fun j _ => card_image_le)
+noncomputable def available (j w z : V m) :=
+  (G.extra j).filter (fun l => seen G l={z} ∨ seen G l={w,z})
 
-theorem quadratic_sharp (G : Game m L) (hm : 3 ≤ m) : 2*(m*m) ≤ Fintype.card L + m + 1 := by
+/-- Each eligible omitted input needs a different label at j for the same image z. -/
+theorem omitted_injection (j : V m) {w z : V m} (wz : w≠z) :
+    ((holes G w \ pairOwners G w z).erase j).card ≤ (available G j w z).card+1 := by
   classical
-  let h (z : V m) := (holes G z).card
-  let p (w z : V m) := (pairOwners G w z).card
-  have pos : 0 < m := by omega
-  obtain ⟨w,_,hw⟩ := exists_max_image (univ : Finset (V m)) h ⟨⟨0,pos⟩,mem_univ _⟩
-  have nonempty : (univ.erase w).Nonempty := card_pos.mp (by simp; omega)
-  obtain ⟨v,hv,top⟩ := exists_max_image (univ.erase w) h nonempty
-  have wv : w ≠ v := Ne.symm (mem_erase.mp hv).1
-  have bound := paid_two G w v wv
-  change (∑ z, (shapeOwners G {z}).card)+(∑ z∈univ.erase w,p w z)+
-    (∑ z∈(univ.erase w).erase v,p v z)≤_ at bound
-  have gap (z : V m) : (shapeOwners G {z}).card+h z=m := by
-    have dual : holes G z=(shapeOwners G {z})ᶜ := by ext j; simp [holes,shapeOwners]
-    change _+(holes G z).card=_
-    rw [dual,card_compl,Fintype.card_fin]
-    have le := card_le_univ (shapeOwners G {z}); simp only [Fintype.card_fin] at le; omega
-  have mass := sum_congr (s:=(univ:Finset(V m))) rfl (fun z _ => gap z)
-  simp only [sum_add_distrib,sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul,Nat.cast_id] at mass
-  have part := card_eq_sum_card_fiberwise (f:=G.ans) (s:=(univ:Finset L))
-    (t:=(univ:Finset(V m))) (fun l _ => mem_univ (G.ans l))
-  have labels : Fintype.card L=m*m+∑ j : V m,(G.extra j).card := by
-    change (univ:Finset L).card=_
-    rw [part]
-    change (∑ j : V m,(G.fiber j).card)=_
-    simp only [G.fiber_card,sum_add_distrib,sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul,Nat.cast_id]
-  by_cases small : h w ≤ 1
-  · have total : (∑ z,h z)≤∑ _z : V m, 1 := sum_le_sum (fun z hz => (hw z hz).trans small)
-    simp only [sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul,Nat.cast_id,mul_one] at total
-    omega
-  · have lim (z : V m) (hz : z∈(univ.erase w).erase v) : h z ≤ p w z + p v z := by
-      have zw := (mem_erase.mp (mem_erase.mp hz).2).1
-      have zv := (mem_erase.mp hz).1
-      have mx := min_holes G hm (Ne.symm zw)
-      have second := min_holes G hm (Ne.symm zv)
-      rw [min_eq_right (hw z (mem_univ _))] at mx
-      rw [min_eq_right (top z (mem_erase.mp hz).2)] at second
-      change h z ≤ p w z+1 at mx
-      change h z ≤ p v z+1 at second
-      by_cases one : h z=1
-      · have enough : 2≤(holes G w).card := by change 2≤h w; omega
-        have nonz : 1≤(holes G z).card := by change 1≤h z; omega
-        have pay : 1≤p w z := avoid_empty G hm (Ne.symm zw) enough nonz
-        omega
-      · omega
-    have rem := sum_le_sum lim
-    simp only [sum_add_distrib] at rem
-    have costs := sum_erase_add (univ.erase w) (p w) hv
-    have step := sum_erase_add (univ.erase w) h hv
-    have first := sum_erase_add univ h (mem_univ w)
-    have maxsize : h w≤m := by simpa [h] using (card_le_univ (holes G w))
-    have vbound := min_holes G hm wv
-    rw [min_eq_right (hw v (mem_univ _))] at vbound
-    change h v≤p w v+1 at vbound
-    omega
+  let E := (holes G w \ pairOwners G w z).erase j
+  let U := available G j w z
+  let B := insert (G.main j z) U
+  have away (d : E) : j≠d.val := Ne.symm (mem_erase.mp d.property).1
+  have inc (d : E) : d.val∈holes G w \ pairOwners G w z := (mem_erase.mp d.property).2
+  have pick (d : E) : ∃ π : Equiv.Perm (V m), π j=z ∧ π d.val=w := perm_two (away d) (Ne.symm wz)
+  choose π atJ atD using pick
+  let l (d : E) := G.leaf (π d) (doubleCol d.val w z)
+  have out (d : E) : G.ans (l d)=j := omitted_answer G wz (π d) (atJ d) (atD d)
+  have paid (d : E) : l d∈B := by
+    by_cases extra : l d∈G.extra j
+    · apply mem_insert_of_mem
+      apply mem_filter.mpr
+      refine ⟨extra,?_⟩
+      have sub : seen G (l d)⊆{w,z} := support_sub G (legal_double (d:=d.val) wz) rfl
+      have inside := seen_here G (π:=π d) (legal_double (d:=d.val) wz)
+      change π d (G.ans (l d)) ∈ seen G (l d) at inside
+      rw [out d,atJ d] at inside
+      by_cases hw : w∈seen G (l d)
+      · exact Or.inr (Subset.antisymm sub (insert_subset hw (singleton_subset_iff.mpr inside)))
+      · apply Or.inl
+        apply Subset.antisymm _ (singleton_subset_iff.mpr inside)
+        intro t ht
+        rcases mem_insert.mp (sub ht) with eq | hz
+        · exact False.elim (hw (eq ▸ ht))
+        · exact hz
+    · apply mem_insert.mpr
+      left
+      have ordinary := G.normal (legal_double (d:=d.val) wz) (out d) extra
+      rwa [atJ d] at ordinary
+  have inj : Function.Injective l := by
+    intro d e same
+    by_contra de
+    have ne : d.val≠e.val := fun eq => de (Subtype.ext eq)
+    obtain ⟨σ,main⟩ := force_double G ne wz (mem_sdiff.mp (inc d)).1 (mem_sdiff.mp (inc d)).2
+    have atOther := rigid_fiber G (mem_sdiff.mp (inc d)).1 (legal_double wz) main (π d) (atD d)
+    have crossed := G.rect (π d) (π e) (doubleCol d.val w z) (doubleCol e.val w z)
+      (legal_double wz) (legal_double wz) same
+    have sameAns := congrArg G.ans (crossed.symm.trans atOther)
+    change G.ans (l d) = G.ans (G.main d.val w) at sameAns
+    rw [out d,G.ans_main] at sameAns
+    exact away d sameAns
+  have sizes := Fintype.card_le_of_injective (fun d : E => (⟨l d,paid d⟩ : B))
+    (fun d e eq => inj (congrArg Subtype.val eq))
+  have bound : E.card≤B.card := by simpa using sizes
+  exact bound.trans (card_insert_le _ _)
 end MatchingRectangleFloor.PairProfiles.Game
